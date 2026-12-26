@@ -14,6 +14,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./integration": "./src/integration.ts",
+    "./dashcommerce-sync": "./src/dashcommerce-sync.ts",
+    "./integration-client-portal": "./src/integration-client-portal.ts",
     "./integration-membership": "./src/integration-membership.ts",
     "./components/*": "./src/components/*"
   },
@@ -22,6 +24,11 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
+    "pdf-lib": "1.17.1",
+    "valibot": "1.6.0"
   },
   "peerDependencies": {
     "astro": "^7.5.3",
