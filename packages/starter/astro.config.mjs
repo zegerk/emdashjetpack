@@ -2,6 +2,7 @@ import cloudflare from "@astrojs/cloudflare";
 import react from "@astrojs/react";
 import { access, d1, r2 } from "@emdash-cms/cloudflare";
 import { cloudflareEmail } from "@emdash-cms/cloudflare/plugins";
+import jetpackClientPortal from "@emdashjetpack/astro/integration-client-portal";
 import jetpackMembershipPages from "@emdashjetpack/astro/integration-membership";
 import jetpackNewsletterPages from "@emdashjetpack/astro/integration";
 import jetpackAi from "@emdashjetpack/ai";
@@ -24,6 +25,18 @@ export default defineConfig({
     responsiveStyles: true,
   },
   vite: {
+    environments: {
+      ssr: {
+        optimizeDeps: {
+          exclude: ["@emdashjetpack/astro/dashcommerce-sync"],
+          include: [
+            "@emdashjetpack/astro > pdf-lib",
+            "@emdashjetpack/astro > @pdf-lib/fontkit",
+            "@emdashjetpack/astro > valibot",
+          ],
+        },
+      },
+    },
     css: {
       lightningcss: { exclude: Features.LightDark },
     },
@@ -32,6 +45,7 @@ export default defineConfig({
     react(),
     jetpackNewsletterPages(),
     jetpackMembershipPages(),
+    jetpackClientPortal(),
     emdash({
       database: d1({ binding: "DB", session: "auto", coalesce: true }),
       storage: r2({ binding: "MEDIA" }),

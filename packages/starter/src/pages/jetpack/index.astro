@@ -10,69 +10,77 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 
 <Base
-	title="Jetpack demo"
-	pageTitle="Jetpack demo"
-	description="Lead capture and newsletter signup powered by sandboxed Jetpack plugins."
+  title="Jetpack demo"
+  pageTitle="Jetpack demo"
+  description="Lead capture and newsletter signup powered by sandboxed Jetpack plugins."
 >
-	<main id="main" class="band">
-		<div class="frame jetpack-demo">
-			<p class="lede">
-				Core analytics runs on every page. Use the forms below to try CRM leads
-				and double opt-in newsletter signup.
-			</p>
-			<section class="jetpack-demo__section" aria-labelledby="jetpack-crm">
-				<h2 id="jetpack-crm">CRM lead capture</h2>
-				<LeadCaptureForm source="jetpack-demo" tags={["demo"]} submitLabel="Send lead" />
-			</section>
-			<section class="jetpack-demo__section" aria-labelledby="jetpack-newsletter">
-				<h2 id="jetpack-newsletter">Newsletter</h2>
-				<NewsletterForm />
-				<p class="jetpack-demo__hint">
-					With the development console email provider, the confirmation message
-					appears in the dev server log. Open its link to confirm.
-				</p>
-			</section>
-			<section class="jetpack-demo__section" aria-labelledby="jetpack-memberships">
-				<h2 id="jetpack-memberships">Membership paywall</h2>
-				<PaywallGate subscribeHref="/">
-					<p class="jetpack-demo__member-copy">
-						You are viewing member-only copy. In production, wrap premium posts
-						with <code>PaywallGate</code> and link DashCommerce checkout emails to
-						<code>/jetpack/membership?token=…&amp;redirect=/your-post</code>.
-					</p>
-				</PaywallGate>
-			</section>
-		</div>
-	</main>
+  <main id="main" class="band">
+    <div class="frame jetpack-demo">
+      <p class="lede">
+        Core analytics runs on every page. Use the forms below to try CRM leads and double opt-in
+        newsletter signup.
+      </p>
+      <section class="jetpack-demo__section" aria-labelledby="jetpack-crm">
+        <h2 id="jetpack-crm">CRM lead capture</h2>
+        <LeadCaptureForm source="jetpack-demo" tags={["demo"]} submitLabel="Send lead" />
+      </section>
+      <section class="jetpack-demo__section" aria-labelledby="jetpack-client-portal">
+        <h2 id="jetpack-client-portal">CRM client portal</h2>
+        <p>
+          <a href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/jetpack/client`}>
+            View quotes and invoices
+          </a>
+        </p>
+      </section>
+      <section class="jetpack-demo__section" aria-labelledby="jetpack-newsletter">
+        <h2 id="jetpack-newsletter">Newsletter</h2>
+        <NewsletterForm />
+        <p class="jetpack-demo__hint">
+          With the development console email provider, the confirmation message appears in the dev
+          server log. Open its link to confirm.
+        </p>
+      </section>
+      <section class="jetpack-demo__section" aria-labelledby="jetpack-memberships">
+        <h2 id="jetpack-memberships">Membership paywall</h2>
+        <PaywallGate subscribeHref="/">
+          <p class="jetpack-demo__member-copy">
+            You are viewing member-only copy. In production, wrap premium posts with{" "}
+            <code>PaywallGate</code> and link DashCommerce checkout emails to
+            <code>/jetpack/membership?token=…&amp;redirect=/your-post</code>.
+          </p>
+        </PaywallGate>
+      </section>
+    </div>
+  </main>
 </Base>
 
 <style>
-	.jetpack-demo {
-		padding-block: var(--space-xl);
-		max-width: 36rem;
-	}
-	.lede {
-		margin-block-end: var(--space-lg);
-		color: var(--color-muted);
-	}
-	.jetpack-demo__section {
-		margin-block-end: var(--space-xl);
-	}
-	.jetpack-demo__section h2 {
-		margin-block-end: var(--space-md);
-		font-size: var(--text-lg);
-	}
-	.jetpack-demo__hint {
-		margin-block-start: var(--space-sm);
-		font-size: var(--text-sm);
-		color: var(--color-muted);
-	}
-	.jetpack-demo__member-copy {
-		margin: 0;
-		color: var(--color-muted);
-		font-size: var(--text-sm);
-	}
-	.jetpack-demo__member-copy code {
-		font-size: 0.9em;
-	}
+  .jetpack-demo {
+    padding-block: var(--space-xl);
+    max-width: 36rem;
+  }
+  .lede {
+    margin-block-end: var(--space-lg);
+    color: var(--color-muted);
+  }
+  .jetpack-demo__section {
+    margin-block-end: var(--space-xl);
+  }
+  .jetpack-demo__section h2 {
+    margin-block-end: var(--space-md);
+    font-size: var(--text-lg);
+  }
+  .jetpack-demo__hint {
+    margin-block-start: var(--space-sm);
+    font-size: var(--text-sm);
+    color: var(--color-muted);
+  }
+  .jetpack-demo__member-copy {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: var(--text-sm);
+  }
+  .jetpack-demo__member-copy code {
+    font-size: 0.9em;
+  }
 </style>

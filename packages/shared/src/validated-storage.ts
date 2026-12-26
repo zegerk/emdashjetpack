@@ -11,6 +11,23 @@ export function validatedStorage<T>(
   }
 
   return {
+    exists(id: string) {
+      return collection.exists(id);
+    },
+    count(where?: Parameters<StorageCollection["count"]>[0]) {
+      return collection.count(where);
+    },
+    async getMany(ids: Array<string>) {
+      return new Map(
+        [...(await collection.getMany(ids))].map(([id, data]) => [id, schema.parse(data)]),
+      );
+    },
+    putMany(items: Array<{ id: string; data: T }>) {
+      return collection.putMany(items);
+    },
+    deleteMany(ids: Array<string>) {
+      return collection.deleteMany(ids);
+    },
     async get(id: string) {
       const data = await collection.get(id);
       return data === null ? null : schema.parse(data);

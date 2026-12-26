@@ -21,6 +21,7 @@ Open [the blog](http://localhost:4321). Finish first-time setup at [EmDash admin
 | Analytics beacon       | All public pages (`JetpackAnalytics` in `Base.astro`)                                 |
 | Related posts          | Single post footer (Jetpack Core; falls back to recent posts when the index is empty) |
 | CRM + newsletter       | [/jetpack](http://localhost:4321/jetpack)                                             |
+| CRM client portal      | `/jetpack/client` for linked EmDash subscribers                                       |
 | Newsletter email links | `/jetpack/newsletter` → `POST .../emdashjetpack-newsletter/subscription-action`       |
 
 With EmDash's development console email provider, confirmation mail is logged in the terminal.

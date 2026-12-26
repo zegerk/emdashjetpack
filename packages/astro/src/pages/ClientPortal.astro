@@ -1,0 +1,691 @@
+---
+import {
+  CLIENT_PORTAL_BASE as base,
+  CLIENT_PORTAL_PATH as portal,
+  CLIENT_PORTAL_RETURN,
+  COMPANY_PORTAL_PATH as companyPortal,
+  companyPortalPath,
+  isPortalDocumentId,
+  invoicePaymentNames,
+  loadPortal,
+  portalDocumentPath as openDocument,
+  readPortalForm,
+} from "../client-portal.js";
+
+import { crmClientFilesPath, crmDocumentAttachmentsPath } from "../crm-files.js";
+
+export const prerender = false;
+
+const documentId = Astro.url.searchParams.get("document");
+const validId = isPortalDocumentId(documentId);
+const companyId = Astro.url.searchParams.get("company");
+const validCompany = isPortalDocumentId(companyId);
+const companyIndex = Astro.url.searchParams.get("scope") === "company" && companyId === null;
+const listing = validCompany ? companyPortalPath(companyId) : companyIndex ? companyPortal : portal;
+const target = validId ? openDocument(documentId) : listing;
+const login = `${base}/_emdash/admin/login?${new URLSearchParams({ redirect: target })}`;
+const signIn = `${target}${target.includes("?") ? "&" : "?"}signIn=1`;
+const headers = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "same-origin",
+  Vary: "Cookie",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+for (const [name, value] of Object.entries(headers)) {
+  Astro.response.headers.set(name, value);
+}
+
+let token = await Astro.session?.get("jetpackCrmCsrf");
+const redirect = (location: string) =>
+  new Response(null, { status: 303, headers: { ...headers, Location: location } });
+
+if (Astro.request.method === "GET" && Astro.url.searchParams.get("signIn") === "1") {
+  if (Astro.locals.user) {
+    return redirect(target);
+  }
+  Astro.cookies.set(
+    CLIENT_PORTAL_RETURN,
+    validId
+      ? documentId
+      : validCompany
+        ? `company:${companyId}`
+        : companyIndex
+          ? "company"
+          : "list",
+    {
+      path: base || "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: Astro.url.protocol === "https:",
+      maxAge: 15 * 60,
+    },
+  );
+  return redirect(login);
+}
+if (Astro.locals.user && Astro.cookies.has(CLIENT_PORTAL_RETURN)) {
+  Astro.cookies.delete(CLIENT_PORTAL_RETURN, { path: base || "/" });
+}
+
+if (Astro.request.method === "POST") {
+  if (!Astro.locals.user) {
+    return redirect(login);
+  }
+  const form = await readPortalForm(Astro.request, Astro.url.origin);
+  if (!token || form?.get("csrf") !== token) {
+    return new Response("Reload the client portal and try again.", { status: 403, headers });
+  }
+  if (form.get("intent") === "logout") {
+    Astro.session?.destroy();
+    return redirect(portal);
+  }
+  if (!validId) {
+    return new Response("Document unavailable.", { status: 404, headers });
+  }
+  if (form.get("intent") === "pay" || form.get("intent") === "check-payment") {
+    const provider = form.get("provider");
+    const result = await loadPortal(Astro.locals, {
+      operation: "pay",
+      id: documentId,
+      revision: form.get("revision") ?? "",
+      ...(provider !== null && { provider }),
+      ...(form.get("intent") === "check-payment" && { checkOnly: true }),
+    });
+    if (result.view === "checkout") {
+      return redirect(result.url);
+    }
+    if (result.view === "updated") {
+      return redirect(target);
+    }
+    if (result.view === "conflict") {
+      return redirect(`${target}&checkout=changed`);
+    }
+    if (result.view === "payment-pending") {
+      return redirect(`${target}&checkout=pending`);
+    }
+    const status = result.view === "missing" ? 404 : result.view === "unlinked" ? 403 : 503;
+    return new Response("Online payment is unavailable for this invoice.", { status, headers });
+  }
+  const result = await loadPortal(Astro.locals, {
+    operation: "decide",
+    id: documentId,
+    revision: form.get("revision") ?? "",
+    decision: form.get("decision") ?? "",
+  });
+  if (result.view === "updated") {
+    return redirect(target);
+  }
+  if (result.view === "conflict") {
+    return redirect(`${target}&changed=1`);
+  }
+  if (result.view === "unlinked") {
+    return new Response("Client portal access is unavailable.", { status: 403, headers });
+  }
+  const status = result.view === "unavailable" ? 503 : result.view === "invalid" ? 400 : 404;
+  return new Response("The quote response could not be saved.", { status, headers });
+}
+
+const cursor = Astro.url.searchParams.get("cursor");
+const rawOffset = Astro.url.searchParams.get("offset");
+const companyOffset =
+  rawOffset === null ? 0 : /^[0-9]{1,8}$/.test(rawOffset) ? Number(rawOffset) : undefined;
+const result = !Astro.locals.user
+  ? ({ view: "signed-out" } as const)
+  : validId
+    ? await loadPortal(Astro.locals, { operation: "detail", id: documentId })
+    : documentId !== null ||
+        (companyId !== null && !validCompany) ||
+        (cursor?.length ?? 0) > 2048 ||
+        (companyIndex && companyOffset === undefined)
+      ? ({ view: "missing" } as const)
+      : companyIndex
+        ? await loadPortal(Astro.locals, {
+            operation: "companies",
+            ...(companyOffset && { offset: companyOffset }),
+          })
+        : await loadPortal(Astro.locals, {
+            operation: "list",
+            ...(cursor && { cursor }),
+            ...(validCompany && { companyId }),
+          });
+
+if (result.view === "missing") {
+  Astro.response.status = 404;
+}
+if (result.view === "unlinked") {
+  Astro.response.status = 403;
+}
+if (result.view === "unavailable") {
+  Astro.response.status = 503;
+}
+if (!token && Astro.locals.user && Astro.session) {
+  token = crypto.randomUUID();
+  Astro.session.set("jetpackCrmCsrf", token);
+}
+const document = result.view === "detail" ? result.document : undefined;
+const changed = Astro.url.searchParams.get("changed") === "1";
+const checkout = Astro.url.searchParams.get("checkout");
+const paymentProviders = document?.payment?.providers ?? (["stripe"] as const);
+const kinds = { invoice: "Invoice", quote: "Quote" };
+const transactions = { payment: "Payment", refund: "Refund", credit: "Credit" };
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{document ? `${document.title} · Client portal` : "Client portal"}</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="frame bar">
+        <a href={portal}>Client portal</a>
+        {Astro.locals.user && token && (
+          <form method="post" action={portal} aria-label="Account">
+            <input type="hidden" name="csrf" value={token} />
+            <button name="intent" value="logout" type="submit">
+              Sign out
+            </button>
+          </form>
+        )}
+      </div>
+    </header>
+    <main class="frame">
+      {result.view === "signed-out" && (
+        <section class="panel">
+          <h1>Client portal</h1>
+          <p>Sign in with your linked account to view your quotes, invoices, and shared files.</p>
+          <a class="button primary" href={signIn}>
+            Sign in
+          </a>
+        </section>
+      )}
+      {result.view === "unlinked" && (
+        <section class="panel">
+          <h1>Portal access unavailable</h1>
+          <p>Contact the site team to link your account to the client portal.</p>
+        </section>
+      )}
+      {result.view === "missing" && <h1>Document unavailable</h1>}
+      {(result.view === "unavailable" || result.view === "invalid") && (
+        <>
+          <h1>Documents temporarily unavailable</h1>
+          <p>Try again in a moment.</p>
+        </>
+      )}
+      {(result.view === "companies" || (result.view === "list" && result.hasCompanies)) && (
+        <nav class="document-navigation" aria-label="Billing documents">
+          <a href={portal} aria-current={!companyIndex && !validCompany ? "page" : undefined}>
+            My documents
+          </a>
+          <a href={companyPortal} aria-current={companyIndex ? "page" : undefined}>
+            Company documents
+          </a>
+        </nav>
+      )}
+      {result.view === "companies" && (
+        <>
+          <h1>Company documents</h1>
+          {result.items.length > 0 ? (
+            <ul class="documents">
+              {result.items.map((company) => (
+                <li>
+                  <a href={companyPortalPath(company.id)}>{company.name}</a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No companies on this page.</p>
+          )}
+          {(companyOffset || result.next) && (
+            <nav aria-label="Company pages">
+              {companyOffset && <a href={companyPortal}>First page</a>}
+              {result.next && <a href={`${companyPortal}&offset=${result.next}`}>Next page</a>}
+            </nav>
+          )}
+        </>
+      )}
+      {result.view === "list" && (
+        <>
+          <h1>
+            {result.companyName
+              ? `${result.companyName} quotes and invoices`
+              : "Quotes and invoices"}
+          </h1>
+          <p>
+            <a href={crmClientFilesPath(validCompany ? companyId : undefined)}>Shared files</a>
+          </p>
+          {result.items.length ? (
+            <ul class="documents">
+              {result.items.map((item) => (
+                <li>
+                  <a href={openDocument(item.id)}>
+                    <span>
+                      <strong>{item.title}</strong>
+                      <small>
+                        {kinds[item.kind]} · {item.status}
+                      </small>
+                    </span>
+                    <strong class="money">{item.total}</strong>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No documents on this page.</p>
+          )}
+          {(cursor || result.cursor) && (
+            <nav aria-label="Document pages">
+              {cursor && <a href={listing}>First page</a>}
+              {result.cursor && (
+                <a
+                  href={`${listing}${validCompany ? "&" : "?"}${new URLSearchParams({ cursor: result.cursor })}`}
+                >
+                  Next page
+                </a>
+              )}
+            </nav>
+          )}
+        </>
+      )}
+      {document && (
+        <>
+          <p>
+            <a href={document.companyId ? companyPortalPath(document.companyId) : portal}>
+              {document.companyId ? "All company documents" : "All documents"}
+            </a>
+          </p>
+          <article class="panel">
+            <header>
+              <p class="reference">{document.reference}</p>
+              <h1>{document.title}</h1>
+              <p>
+                {kinds[document.kind]} · <strong>{document.status}</strong>
+              </p>
+              <a class="button" href={`${portal}/documents/${document.id}.pdf`}>
+                Download PDF
+              </a>
+            </header>
+            {changed && (
+              <p role="status" class="notice">
+                This quote changed. Review its current details before responding.
+              </p>
+            )}
+            <dl class="details">
+              <div>
+                <dt>From</dt>
+                <dd>{document.issuer}</dd>
+                <dd class="multiline">{document.issuerDetails}</dd>
+              </div>
+              <div>
+                <dt>Bill to</dt>
+                <dd>{document.recipient}</dd>
+                <dd class="multiline">{document.recipientAddress}</dd>
+              </div>
+              {document.issuedOn && (
+                <div>
+                  <dt>Issued</dt>
+                  <dd>
+                    <time datetime={document.issuedOn}>{document.issuedOn}</time>
+                  </dd>
+                </div>
+              )}
+              {document.dueOn && (
+                <div>
+                  <dt>{document.kind === "quote" ? "Valid through" : "Due"}</dt>
+                  <dd>
+                    <time datetime={document.dueOn}>{document.dueOn}</time>
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <h2 id="items-heading">Line items</h2>
+            <div class="table-scroll" tabindex="0" role="region" aria-labelledby="items-heading">
+              <table aria-labelledby="items-heading">
+                <thead>
+                  <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col">Qty</th>
+                    <th scope="col">Unit price</th>
+                    <th scope="col">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {document.lines.map((line) => (
+                    <tr>
+                      <th scope="row">{line.description}</th>
+                      <td>{line.quantity}</td>
+                      <td>{line.price}</td>
+                      <td>{line.total}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <dl class="totals">
+              <div>
+                <dt>Subtotal</dt>
+                <dd>{document.subtotal}</dd>
+              </div>
+              {document.discount && (
+                <div>
+                  <dt>Discount</dt>
+                  <dd>{document.discount}</dd>
+                </div>
+              )}
+              {document.shipping && (
+                <div>
+                  <dt>Shipping</dt>
+                  <dd>{document.shipping}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Tax</dt>
+                <dd>{document.tax}</dd>
+              </div>
+              <div>
+                <dt>Total</dt>
+                <dd>{document.total}</dd>
+              </div>
+              {document.balance && (
+                <div class="balance">
+                  <dt>Balance due</dt>
+                  <dd>{document.balance}</dd>
+                </div>
+              )}
+            </dl>
+            {document.payment?.pending && (checkout === "pending" || checkout === "returned") && (
+              <p role="status" class="notice">
+                The payment has yet to be confirmed. Check its status below.
+              </p>
+            )}
+            {document.payment && checkout === "changed" && (
+              <p role="status" class="notice">
+                Review the current balance before continuing.
+              </p>
+            )}
+            {document.payment && token && (
+              <section aria-labelledby="invoice-payment">
+                <h2 id="invoice-payment">Online payment</h2>
+                <div class="actions">
+                  {paymentProviders.map((provider) => (
+                    <form
+                      method="post"
+                      action={target}
+                      aria-label={`${invoicePaymentNames[provider]} payment`}
+                    >
+                      <input type="hidden" name="csrf" value={token} />
+                      <input type="hidden" name="revision" value={document.payment?.revision} />
+                      <input type="hidden" name="provider" value={provider} />
+                      <button class="primary" name="intent" value="pay" type="submit">
+                        {document.payment?.pending
+                          ? `Resume ${invoicePaymentNames[provider]} payment`
+                          : `Pay ${document.balance} with ${invoicePaymentNames[provider]}`}
+                      </button>
+                      {document.payment?.pending && (
+                        <button name="intent" value="check-payment" type="submit">
+                          Check payment status
+                        </button>
+                      )}
+                    </form>
+                  ))}
+                </div>
+              </section>
+            )}
+            {document.hasAttachments && (
+              <section>
+                <h2>Attachments</h2>
+                <p>
+                  <a href={crmDocumentAttachmentsPath(document.id)}>
+                    View attachments for {document.title}
+                  </a>
+                </p>
+              </section>
+            )}
+            {document.terms && (
+              <section>
+                <h2>Terms</h2>
+                <p class="multiline">{document.terms}</p>
+              </section>
+            )}
+            {document.transactions.length > 0 && (
+              <section>
+                <h2>Transactions</h2>
+                <ul class="entries">
+                  {document.transactions.map((entry) => (
+                    <li>
+                      <span>
+                        {transactions[entry.kind]} · <time datetime={entry.date}>{entry.date}</time>
+                      </span>
+                      <span class="money">{entry.amount}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {document.response && token && (
+              <form method="post" action={target} aria-labelledby="quote-response">
+                <h2 id="quote-response">Respond to quote</h2>
+                <input type="hidden" name="csrf" value={token} />
+                <input type="hidden" name="revision" value={document.response.revision} />
+                <div class="actions">
+                  {document.response.canAccept && (
+                    <button type="submit" class="primary" name="decision" value="accepted">
+                      Accept quote
+                    </button>
+                  )}
+                  <button type="submit" name="decision" value="declined">
+                    Decline quote
+                  </button>
+                </div>
+              </form>
+            )}
+          </article>
+        </>
+      )}
+    </main>
+  </body>
+</html>
+
+<style>
+  :global(*) {
+    box-sizing: border-box;
+  }
+  :global(body) {
+    margin: 0;
+    background: #f4f6fa;
+    color: #17243a;
+    font:
+      1rem/1.55 system-ui,
+      sans-serif;
+  }
+  :global(a) {
+    color: #174b9e;
+    text-underline-offset: 0.2em;
+  }
+  :global(:focus-visible) {
+    outline: 0.18rem solid #174b9e;
+    outline-offset: 0.2rem;
+  }
+  .frame {
+    width: min(100% - 2rem, 53rem);
+    margin-inline: auto;
+  }
+  .site-header {
+    background: #fff;
+    border-bottom: 1px solid #d8e0ec;
+  }
+  .bar,
+  .actions,
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .bar {
+    min-height: 4.25rem;
+    justify-content: space-between;
+  }
+  .bar a {
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .document-navigation {
+    margin-block-end: 1rem;
+  }
+  nav a[aria-current="page"] {
+    font-weight: 700;
+  }
+  main {
+    padding-block: clamp(1.5rem, 5vw, 3.5rem);
+  }
+  h1,
+  h2 {
+    line-height: 1.2;
+  }
+  h1 {
+    font-size: clamp(1.6rem, 5vw, 2.3rem);
+    margin: 0 0 0.6rem;
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    margin-block: 1.65rem 0.55rem;
+    font-size: 1.18rem;
+  }
+  p {
+    margin-block: 0.45rem 1rem;
+  }
+  .panel,
+  .documents {
+    background: #fff;
+    border: 1px solid #d8e0ec;
+    border-radius: 0.8rem;
+  }
+  .panel {
+    padding: clamp(1rem, 4vw, 2rem);
+  }
+  .reference {
+    font:
+      0.8rem/1.5 ui-monospace,
+      monospace;
+    color: #4a5a72;
+    overflow-wrap: anywhere;
+  }
+  .details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 1rem;
+  }
+  .details dt {
+    font-weight: 700;
+  }
+  dd {
+    margin: 0;
+  }
+  .multiline {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .documents,
+  .entries {
+    list-style: none;
+    padding: 0;
+  }
+  .documents a,
+  .entries li,
+  .totals div {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.9rem;
+  }
+  .documents li + li,
+  .entries li + li,
+  .balance {
+    border-top: 1px solid #d8e0ec;
+  }
+  .documents a {
+    text-decoration: none;
+  }
+  .documents a:hover strong:first-child {
+    text-decoration: underline;
+  }
+  .documents a span {
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    color: #4a5a72;
+  }
+  .money,
+  .totals dd,
+  td {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    text-align: right;
+    padding: 0.6rem 0.7rem;
+    border-bottom: 1px solid #d8e0ec;
+  }
+  th:first-child {
+    min-width: 8rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  tbody th {
+    font-weight: 500;
+  }
+  .totals {
+    max-width: 21rem;
+    margin-inline-start: auto;
+  }
+  .balance {
+    font-weight: 750;
+  }
+  .notice {
+    padding: 0.75rem;
+    border-inline-start: 0.25rem solid #174b9e;
+    background: #eef4ff;
+  }
+  button,
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 3rem;
+    padding: 0.45rem 0.85rem;
+    border: 1px solid #617392;
+    border-radius: 0.45rem;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .primary {
+    background: #174b9e;
+    color: #fff;
+    border-color: #174b9e;
+  }
+  @media (max-width: 36rem) {
+    th,
+    td {
+      padding-inline: 0.4rem;
+      font-size: 0.875rem;
+    }
+    th:first-child {
+      min-width: 6rem;
+    }
+  }
+</style>
