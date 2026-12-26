@@ -675,12 +675,25 @@ async function verifyNpmSocial(origin, headers) {
   `);
   const scheduled = await request(origin, "/_emdash/api/dev/scheduled-tasks", { method: "POST" });
   assert.equal(scheduled.status, 204);
-  await waitFor(async () => {
-    const { blocks } = await dashboard();
-    return JSON.stringify(blocks).includes(
-      "news · npm social delivery · delivered · 1 attempt(s) · HTTP 204",
+  try {
+    await waitFor(async () => {
+      const { blocks } = await dashboard();
+      return JSON.stringify(blocks).includes(
+        "news · npm social delivery · delivered · 1 attempt(s) · HTTP 204",
+      );
+    }, "the acknowledged Social webhook");
+  } catch (error) {
+    const queue = runLocalSql(`SELECT json_extract(data, '$.status') AS status,
+      json_extract(data, '$.lastHttpStatus') AS http_status,
+      json_extract(data, '$.unavailableReason') AS reason
+      FROM _plugin_storage WHERE collection = 'deliveries'`);
+    const tasks = runLocalSql(`SELECT status, next_run_at, last_run_at FROM _emdash_cron_tasks
+      WHERE plugin_id = 'emdashjetpack-social' AND task_name = 'social-syndicate'`);
+    throw new Error(
+      `Social queue: ${JSON.stringify(queue)}. Scheduled task: ${JSON.stringify(tasks)}`,
+      { cause: error },
     );
-  }, "the acknowledged Social webhook");
+  }
 }
 
 try {
