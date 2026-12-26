@@ -3,20 +3,26 @@
 
 /// <reference types="emdash/locals" />
 
-import type { BylineSummary, ContentBylineCredit, TaxonomyTerm, PortableTextBlock } from "emdash";
+import type {
+  BylineSummary,
+  ContentBylineCredit,
+  MediaValue,
+  TaxonomyTerm,
+  PortableTextBlock,
+} from "emdash";
 
 export interface Page {
   id: string;
   slug: string | null;
   status: string;
   title: string;
-  content?: PortableTextBlock[];
+  content?: Array<PortableTextBlock>;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
   byline?: BylineSummary | null;
-  bylines?: ContentBylineCredit[];
-  terms?: Record<string, TaxonomyTerm[]>;
+  bylines?: Array<ContentBylineCredit>;
+  terms?: Record<string, Array<TaxonomyTerm>>;
 }
 
 export interface Post {
@@ -39,7 +45,7 @@ export interface Post {
     focalY?: number;
     provider?: string;
     previewUrl?: string;
-    meta?: Record<string, unknown>;
+    meta?: NonNullable<MediaValue["meta"]>;
     darkVariant?: {
       id: string;
       src?: string;
@@ -55,17 +61,17 @@ export interface Post {
       focalY?: number;
       provider?: string;
       previewUrl?: string;
-      meta?: Record<string, unknown>;
+      meta?: NonNullable<MediaValue["meta"]>;
     };
   };
-  content?: PortableTextBlock[];
+  content?: Array<PortableTextBlock>;
   excerpt?: string;
   createdAt: Date;
   updatedAt: Date;
   publishedAt: Date | null;
   byline?: BylineSummary | null;
-  bylines?: ContentBylineCredit[];
-  terms?: Record<string, TaxonomyTerm[]>;
+  bylines?: Array<ContentBylineCredit>;
+  terms?: Record<string, Array<TaxonomyTerm>>;
 }
 
 declare module "emdash" {

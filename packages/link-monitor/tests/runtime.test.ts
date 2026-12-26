@@ -1,7 +1,9 @@
+import { z } from "../../shared/src/validated-storage.ts";
 import { SCOPED_ALLOWED_HOSTS } from "../src/allowed-hosts.js";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 let host: PluginRuntimeTestHost | undefined;
 
@@ -33,10 +35,14 @@ describe("scoped link checks", () => {
         body: "Allow https://example.com/docs deny https://denied.example.org/x",
       },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
     const entryId = created.data.item.id;
     const published = await host.actions.content.publish("posts", entryId);
-    if (!published.success) throw new Error(published.error.message);
+    if (!published.success) {
+      throw new Error(published.error.message);
+    }
     await host.waitForDeferredTasks();
 
     await host.transport.invokeHook("cron", {
@@ -50,7 +56,13 @@ describe("scoped link checks", () => {
       { collection: "posts", id: entryId },
       { method: "GET" },
     );
-    const links = (report as { links: Array<{ url: string; ok: boolean; error?: string }> }).links;
+    const { links } = z
+      .object({
+        links: z.array(
+          z.object({ url: z.string(), ok: z.boolean(), error: z.string().optional() }),
+        ),
+      })
+      .parse(report);
     const allowed = links.find((link) => link.url === "https://example.com/docs");
     const denied = links.find((link) => link.url === "https://denied.example.org/x");
     expect(allowed?.ok).toBe(true);
@@ -70,7 +82,9 @@ describe("scoped link checks", () => {
     expect(JSON.stringify(broken.blocks)).toContain("HTTP 404 · 1 published entry");
 
     const unpublished = await host.actions.content.unpublish("posts", entryId);
-    if (!unpublished.success) throw new Error(unpublished.error.message);
+    if (!unpublished.success) {
+      throw new Error(unpublished.error.message);
+    }
     await host.waitForDeferredTasks();
     expect(await host.inspect.storage.list("report_links")).toHaveLength(0);
   });

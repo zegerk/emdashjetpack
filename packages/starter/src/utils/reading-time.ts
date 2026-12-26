@@ -13,7 +13,7 @@ type PortableTextSpan = {
 
 type PortableTextTextBlock = PortableTextBlock & {
   _type: "block";
-  children: PortableTextSpan[];
+  children: Array<PortableTextSpan>;
 };
 
 function isTextBlock(block: PortableTextBlock): block is PortableTextTextBlock {
@@ -31,8 +31,10 @@ function countCjkCharacters(text: string): number {
 /**
  * Extract plain text from Portable Text blocks
  */
-export function extractText(blocks: PortableTextBlock[] | undefined): string {
-  if (!blocks || !Array.isArray(blocks)) return "";
+export function extractText(blocks: Array<PortableTextBlock> | undefined): string {
+  if (!blocks || !Array.isArray(blocks)) {
+    return "";
+  }
 
   return blocks
     .filter(isTextBlock)
@@ -48,10 +50,10 @@ export function extractText(blocks: PortableTextBlock[] | undefined): string {
 /**
  * Calculate reading time in minutes from Portable Text content
  */
-export function getReadingTime(content: PortableTextBlock[] | undefined): number {
+export function getReadingTime(content: Array<PortableTextBlock> | undefined): number {
   const text = extractText(content);
   const cjkCharacterCount = countCjkCharacters(text);
-  const wordCount = countWords(text.replace(CJK_CHARACTER_REGEX, " "));
+  const wordCount = countWords(text.replaceAll(CJK_CHARACTER_REGEX, " "));
   const minutes = Math.ceil(
     wordCount / WORDS_PER_MINUTE + cjkCharacterCount / CJK_CHARACTERS_PER_MINUTE,
   );

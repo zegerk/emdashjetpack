@@ -1,9 +1,5 @@
-import {
-  blocks,
-  elements,
-  type Block,
-  type ContentEditorPanelInteraction,
-} from "@emdash-cms/blocks/server";
+import { blocks, elements } from "@emdash-cms/blocks/server";
+import type { Block } from "@emdash-cms/blocks/server";
 import { pluginRoute } from "emdash/plugin";
 
 import { extractContentLinks } from "../../../shared/src/content-links.ts";
@@ -18,22 +14,32 @@ function textField(value: unknown): string | undefined {
 }
 
 function description(entry: {
-  data: Record<string, unknown>;
+  data: object;
   seo?: { description: string | null };
 }): string | undefined {
   return (
     textField(entry.seo?.description) ??
-    textField(entry.data.seo_description) ??
-    textField(entry.data.excerpt)
+    textField("seo_description" in entry.data ? entry.data.seo_description : undefined) ??
+    textField("excerpt" in entry.data ? entry.data.excerpt : undefined)
   );
 }
 
-function imageAltFindings(data: Record<string, unknown>): string[] {
-  const findings: string[] = [];
-  for (const [field, value] of Object.entries(data)) {
-    if (!Array.isArray(value)) continue;
-    for (const [index, block] of value.entries()) {
-      if (block?._type === "image" && typeof block.alt !== "string") {
+function imageAltFindings(data: object): Array<string> {
+  const findings: Array<string> = [];
+  const fields: Array<[string, unknown]> = Object.entries(data);
+  for (const [field, value] of fields) {
+    if (!Array.isArray(value)) {
+      continue;
+    }
+    const blocks: Array<unknown> = value;
+    for (const [index, block] of blocks.entries()) {
+      if (
+        block &&
+        typeof block === "object" &&
+        "_type" in block &&
+        block._type === "image" &&
+        (!("alt" in block) || typeof block.alt !== "string")
+      ) {
         findings.push(`Review alt text for the image at block ${index + 1} in ${field}.`);
       }
     }
@@ -47,22 +53,36 @@ export const seoChecklist = pluginRoute({
   handler: async ({ ui, input }, ctx) => {
     const identity = ui?.entry;
     const content = ctx.content;
-    if (!identity || !content) return { blocks: [] };
+    if (!identity || !content) {
+      return { blocks: [] };
+    }
     const entry = await getSavedEditorEntry(ctx, identity.collection, identity.id);
-    if (!entry) return { blocks: [] };
+    if (!entry) {
+      return { blocks: [] };
+    }
 
-    const interaction = input as ContentEditorPanelInteraction;
-    const value =
-      interaction?.type === "block_action"
-        ? (interaction.value as { cursor?: unknown; version?: unknown; offset?: unknown } | null)
+    const rawValue =
+      input &&
+      typeof input === "object" &&
+      "type" in input &&
+      input.type === "block_action" &&
+      "value" in input
+        ? input.value
         : null;
-    const sameVersion = value?.version === entry.version;
-    const cursor = sameVersion && typeof value?.cursor === "string" ? value.cursor : undefined;
+    const value = rawValue && typeof rawValue === "object" ? rawValue : {};
+    const sameVersion = ("version" in value ? value.version : undefined) === entry.version;
+    const cursor =
+      sameVersion && "cursor" in value && typeof value.cursor === "string"
+        ? value.cursor
+        : undefined;
     const offset =
-      sameVersion && typeof value?.offset === "number" && Number.isSafeInteger(value.offset)
+      sameVersion &&
+      "offset" in value &&
+      typeof value.offset === "number" &&
+      Number.isSafeInteger(value.offset)
         ? Math.max(0, value.offset)
         : 0;
-    const response: Block[] = [
+    const response: Array<Block> = [
       blocks.context(
         entry.version === undefined
           ? "Checks apply to the last saved entry."
@@ -76,13 +96,13 @@ export const seoChecklist = pluginRoute({
       const page = await content.list(identity.collection, {
         where: { status: "published" },
         limit: DESCRIPTION_PAGE_SIZE,
-        ...(cursor ? { cursor } : {}),
+        ...(cursor ? { cursor } : null),
       });
-      const normalized = effectiveDescription.replace(/\s+/g, " ").toLowerCase();
+      const normalized = effectiveDescription.replaceAll(/\s+/g, " ").toLowerCase();
       const duplicates = page.items.filter(
         (other) =>
           other.id !== entry.id &&
-          description(other)?.replace(/\s+/g, " ").toLowerCase() === normalized,
+          description(other)?.replaceAll(/\s+/g, " ").toLowerCase() === normalized,
       );
       for (const other of duplicates) {
         response.push(
@@ -98,12 +118,13 @@ export const seoChecklist = pluginRoute({
           }),
         );
       }
-      if (duplicates.length === 0)
+      if (duplicates.length === 0) {
         response.push(
           blocks.context(
             "No duplicate descriptions in this page of published entries from the same collection.",
           ),
         );
+      }
       if (page.cursor) {
         response.push(
           blocks.actions([
@@ -116,9 +137,12 @@ export const seoChecklist = pluginRoute({
     }
 
     const alt = imageAltFindings(entry.data);
-    for (const finding of alt.slice(0, 5)) response.push(blocks.section(finding.slice(0, 1800)));
-    if (alt.length > 5)
+    for (const finding of alt.slice(0, 5)) {
+      response.push(blocks.section(finding.slice(0, 1800)));
+    }
+    if (alt.length > 5) {
       response.push(blocks.context(`Plus ${alt.length - 5} more images to review.`));
+    }
 
     const pageUrl = await getEditorPageUrl(ctx, identity.collection, entry);
     const { urls, hasUnresolvedPageLinks } = extractContentLinks(
@@ -135,10 +159,11 @@ export const seoChecklist = pluginRoute({
       }
     }
     response.push(blocks.context("Link findings use existing Link Monitor checks."));
-    if (hasUnresolvedPageLinks)
+    if (hasUnresolvedPageLinks) {
       response.push(
         blocks.context("Page-relative links are checked once this entry has a public URL."),
       );
+    }
     const linkControls = [];
     if (offset > 0) {
       linkControls.push(
@@ -154,7 +179,9 @@ export const seoChecklist = pluginRoute({
         }),
       );
     }
-    if (linkControls.length) response.push(blocks.actions(linkControls));
+    if (linkControls.length) {
+      response.push(blocks.actions(linkControls));
+    }
     return { blocks: response };
   },
 });

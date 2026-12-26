@@ -4,8 +4,8 @@ import {
   DEFAULT_OPENAI_TRANSLATION_MODEL,
   DEFAULT_WORKERS_AI_TRANSLATION_MODEL,
   STORAGE_KEYS,
-  type AiConfig,
 } from "../../../shared/src/index.ts";
+import type { AiConfig } from "../../../shared/src/index.ts";
 import type { PluginContext } from "emdash/plugin";
 
 const modelReplacements = new Map([
@@ -18,7 +18,9 @@ export async function loadAiConfig(ctx: PluginContext): Promise<AiConfig> {
   const key = STORAGE_KEYS.aiConfig();
   const raw = (await ctx.settings.get<unknown>(key)) ?? (await ctx.kv.get<unknown>(key));
   const parsed = AiConfigSchema.safeParse(raw ?? {});
-  if (!parsed.success) return AiConfigSchema.parse({});
+  if (!parsed.success) {
+    return AiConfigSchema.parse({});
+  }
   const config = parsed.data;
   return {
     ...config,

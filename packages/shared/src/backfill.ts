@@ -9,11 +9,13 @@ interface BackfillPosition {
 export async function backfillPublishedEntries(
   ctx: PluginContext,
   key: string,
-  collections: string[],
+  collections: Array<string>,
   index: (ctx: PluginContext, event: ContentStateChangeEvent) => Promise<void>,
 ): Promise<boolean> {
   const [first] = collections;
-  if (!ctx.content || !first) return true;
+  if (!ctx.content || !first) {
+    return true;
+  }
   const saved = await ctx.kv.get<BackfillPosition>(key);
   const position: BackfillPosition =
     saved && collections.includes(saved.collection) ? saved : { collection: first };
@@ -21,7 +23,7 @@ export async function backfillPublishedEntries(
   const page = await ctx.content.list(position.collection, {
     where: { status: "published" },
     limit: 4,
-    ...(position.cursor ? { cursor: position.cursor } : {}),
+    ...(position.cursor ? { cursor: position.cursor } : null),
   });
   for (const entry of page.items) {
     await index(ctx, { collection: position.collection, content: { ...entry } });

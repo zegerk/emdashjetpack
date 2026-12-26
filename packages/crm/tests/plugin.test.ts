@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginTestHost, type PluginTestHost } from "@emdash-cms/plugin-test";
+import { createPluginTestHost } from "@emdash-cms/plugin-test";
+import type { PluginTestHost } from "@emdash-cms/plugin-test";
 
 let host: PluginTestHost | undefined;
 
@@ -26,6 +27,6 @@ describe("leads route", () => {
       source: "test",
     });
     expect(result).toMatchObject({ ok: true, created: true });
-    expect(typeof (result as { contactId?: string }).contactId).toBe("string");
+    expect(result).toMatchObject({ contactId: expect.any(String) });
   });
 });

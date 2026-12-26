@@ -27,7 +27,7 @@ With EmDash's development console email provider, confirmation mail is logged in
 
 ### Deploy
 
-Create D1/R2 resources to match `wrangler.jsonc`, then:
+Create D1/R2 resources to match `cloudflare.config.ts`, then:
 
 ```sh
 pnpm --filter @emdashjetpack/starter deploy
@@ -44,11 +44,11 @@ From the monorepo root, build the plugin packages before building the selected C
 ```sh
 pnpm run build
 CLOUDFLARE_ENV=project pnpm --filter @emdashjetpack/starter build
-pnpm --filter @emdashjetpack/starter exec wrangler deploy --dry-run
-pnpm --filter @emdashjetpack/starter exec wrangler deploy
+pnpm --filter @emdashjetpack/starter exec cf deploy --prebuilt --dry-run
+CLOUDFLARE_ENV=project pnpm --filter @emdashjetpack/starter exec cf deploy --prebuilt
 ```
 
-Wrangler prints the project's `workers.dev` URL. The public homepage uses the shared assets in [`public/brand`](public/brand/) for the logo, favicon, and social preview. The demo routes are disabled on the project Worker.
+Cloudflare prints the project's `workers.dev` URL. The public homepage uses the shared assets in [`public/brand`](public/brand/) for the logo, favicon, and social preview. The demo routes are disabled on the project Worker.
 
 Cloudflare Access protects `/_emdash` on the project hostname. The owner signs in with a one-time email code, and EmDash creates the first administrator from that verified identity. Before deploying to a fresh hostname or database, restrict the Access policy to the intended owner, set the `CF_ACCESS_AUDIENCE` Worker secret to the application’s audience tag, and verify that signed-out setup requests redirect to Access. Keep `JETPACK_CMS_ENABLED` off until the Access policy is in place. [EmDash authentication](https://docs.emdashcms.com/guides/authentication/#cloudflare-access) · [Workers Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/)
 
@@ -88,7 +88,7 @@ Match `astro.config.mjs` in this package:
 
 1. `emdash({ database, storage, sandboxed: [...], sandboxRunner: "@emdash-cms/cloudflare/sandbox" })` for Cloudflare.
 2. Use the signup form from Newsletter admin for a standalone setup. The starter demo uses the Astro companion’s form and `jetpackNewsletterPages()`.
-3. Enable `worker_loaders` in `wrangler.jsonc` when using sandboxed plugins.
+3. Enable the `LOADER` Worker Loader binding in `cloudflare.config.ts` when using sandboxed plugins.
 
 Link Monitor is optional; add its descriptor to `sandboxed`. The standard Link Monitor uses a declared host allowlist. Choose Link Monitor Unrestricted only when content links to destinations that cannot be covered by a fixed allowlist.
 

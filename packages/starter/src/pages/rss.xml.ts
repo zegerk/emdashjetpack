@@ -15,7 +15,9 @@ export const GET: APIRoute = async ({ site, url }) => {
 
   const items = posts
     .map((post) => {
-      if (!post.data.publishedAt) return null;
+      if (!post.data.publishedAt) {
+        return null;
+      }
       const pubDate = post.data.publishedAt.toUTCString();
 
       const postUrl = new URL(`/posts/${post.id}`, siteUrl).href;

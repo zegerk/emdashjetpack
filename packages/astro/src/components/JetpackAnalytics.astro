@@ -2,45 +2,45 @@
 import { JETPACK_PLUGIN_ID, jetpackPluginBasePath } from "../plugin-paths.ts";
 
 interface Props {
-	pluginBasePath?: string;
-	path?: string;
-	contentId?: string;
+  pluginBasePath?: string;
+  path?: string;
+  contentId?: string;
 }
 
 const {
-	pluginBasePath = jetpackPluginBasePath(JETPACK_PLUGIN_ID),
-	path = Astro.url.pathname,
-	contentId,
+  pluginBasePath = jetpackPluginBasePath(JETPACK_PLUGIN_ID),
+  path = Astro.url.pathname,
+  contentId,
 } = Astro.props;
 ---
 
 <script
-	is:inline
-	define:vars={{
-		beaconUrl: `${pluginBasePath}/beacon`,
-		path,
-		contentId: contentId ?? null,
-	}}
+  is:inline
+  define:vars={{
+    beaconUrl: `${pluginBasePath}/beacon`,
+    path,
+    contentId: contentId ?? null,
+  }}
 >
-	async function jetpackBeacon() {
-		try {
-			await fetch(beaconUrl, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					path,
-					...(contentId ? { contentId } : {}),
-				}),
-				keepalive: true,
-				credentials: "same-origin",
-			});
-		} catch {
-			/* ignore */
-		}
-	}
-	if (document.prerendering) {
-		document.addEventListener("astro:page-load", jetpackBeacon, { once: true });
-	} else {
-		jetpackBeacon();
-	}
+  async function jetpackBeacon() {
+    try {
+      await fetch(beaconUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          path,
+          ...(contentId ? { contentId } : null),
+        }),
+        keepalive: true,
+        credentials: "same-origin",
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+  if (document.prerendering) {
+    document.addEventListener("astro:page-load", jetpackBeacon, { once: true });
+  } else {
+    jetpackBeacon();
+  }
 </script>

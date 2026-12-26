@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 import { STORAGE_KEYS } from "../../shared/src/index.ts";
 import { DIGEST_TASK } from "../src/modules/digest.js";
@@ -22,7 +23,9 @@ async function subscribe(host: PluginRuntimeTestHost, email: string) {
 
   const messages = await host.inspect.email();
   const url = String(messages.at(-1)?.text).match(/https:\/\/[^\s]+/)?.[0];
-  if (!url) throw new Error("Confirmation email did not contain a link");
+  if (!url) {
+    throw new Error("Confirmation email did not contain a link");
+  }
   return url;
 }
 
@@ -65,7 +68,8 @@ describe("double opt-in", () => {
         body: { email: "Reader@example.com", listId },
       });
       expect(response.status).toBe(200);
-      return response.json();
+      const payload: unknown = await response.json();
+      return payload;
     };
     await expect(requestSubscription("default")).resolves.toMatchObject({
       data: { ok: true, status: "confirmed" },
@@ -234,10 +238,14 @@ describe("double opt-in", () => {
     const created = await host.actions.content.create("posts", {
       data: { title: "Digest me" },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
     const entryId = created.data.item.id;
     const published = await host.actions.content.publish("posts", entryId);
-    if (!published.success) throw new Error(published.error.message);
+    if (!published.success) {
+      throw new Error(published.error.message);
+    }
     await host.waitForDeferredTasks();
 
     expect(await host.inspect.email()).toHaveLength(1);

@@ -1,6 +1,8 @@
+import { z } from "../../shared/src/validated-storage.ts";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 let host: PluginRuntimeTestHost | undefined;
 
@@ -48,12 +50,17 @@ describe("CRM storage", () => {
     const runtime = await createPluginRuntimeTestHost();
     host = runtime;
     await runtime.actions.plugin.activate();
+    const leadResult = z.object({
+      success: z.boolean(),
+      data: z.object({ ok: z.boolean(), contactId: z.string() }),
+    });
     const submit = async (email: string, tag: string) => {
       const response = await runtime.actions.routes.request("leads", {
         headers: { Origin: "https://plugin.test" },
         body: { email, tags: [tag] },
       });
-      return response.json();
+      const payload: unknown = await response.json();
+      return leadResult.parse(payload);
     };
 
     const first = await submit("lead@example.com", "initial");
@@ -77,20 +84,26 @@ describe("CRM storage", () => {
         expect.objectContaining({ type: "form_submit" }),
       ]),
     });
-    expect((rows[0]?.data as { timeline: unknown[] } | undefined)?.timeline).toHaveLength(4);
+    expect(z.object({ timeline: z.array(z.unknown()) }).parse(rows[0]?.data).timeline).toHaveLength(
+      4,
+    );
   });
 
   it("creates only one contact when the first submissions arrive together", async () => {
     const runtime = await createPluginRuntimeTestHost();
     host = runtime;
     await runtime.actions.plugin.activate();
+    const leadResult = z.object({
+      data: z.object({ ok: z.boolean(), created: z.boolean(), contactId: z.string() }),
+    });
     const results = await Promise.all(
       ["one", "two", "three"].map(async (tag) => {
         const response = await runtime.actions.routes.request("leads", {
           headers: { Origin: "https://plugin.test" },
           body: { email: "New@example.com", tags: [tag] },
         });
-        return response.json();
+        const payload: unknown = await response.json();
+        return leadResult.parse(payload);
       }),
     );
     expect(results.filter(({ data }) => data?.created)).toHaveLength(1);

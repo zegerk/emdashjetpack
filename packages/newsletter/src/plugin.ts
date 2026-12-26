@@ -18,7 +18,9 @@ const plugin: SandboxedPlugin = {
     },
     "content:afterPublish": (event, ctx) => enqueuePublishDigest(ctx, event),
     cron: async ({ name }, ctx) => {
-      if (name === DIGEST_TASK) await deliverPublishDigests(ctx);
+      if (name === DIGEST_TASK) {
+        await deliverPublishDigests(ctx);
+      }
     },
   },
   routes: {

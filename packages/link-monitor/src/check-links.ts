@@ -9,8 +9,8 @@ export interface LinkCheckResult {
   ok: boolean;
   statusCode: number;
   checkedAt: string;
-  error?: string;
-  redirectedTo?: string;
+  error?: string | undefined;
+  redirectedTo?: string | undefined;
 }
 
 async function fetchWithMethod(
@@ -58,7 +58,7 @@ export async function checkOutboundUrl(
       ok: response.ok,
       statusCode: response.status,
       checkedAt,
-      ...(internal && response.redirected && response.url ? { redirectedTo: response.url } : {}),
+      ...(internal && response.redirected && response.url ? { redirectedTo: response.url } : null),
     };
   } catch {
     result = { url, ok: false, statusCode: 0, checkedAt, error: "fetch_failed" };

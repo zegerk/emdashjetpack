@@ -1,7 +1,9 @@
 import type { PluginContext } from "emdash/plugin";
-import { sha256Hex, type SocialConfig } from "../../../shared/src/index.ts";
+import { sha256Hex } from "../../../shared/src/index.ts";
+import type { SocialConfig } from "../../../shared/src/index.ts";
 import { loadSocialConfig } from "./config.js";
-import { deliveries, type SocialDelivery } from "./queue.js";
+import { deliveries } from "./queue.js";
+import type { SocialDelivery } from "./queue.js";
 
 export const SYNDICATE_TASK = "social-syndicate";
 const MAX_ATTEMPTS = 3;
@@ -24,7 +26,9 @@ export async function scheduleSocialSyndication(ctx: PluginContext): Promise<voi
 export async function deliverQueuedSyndication(ctx: PluginContext, clock: number): Promise<void> {
   const config = await loadSocialConfig(ctx);
   const { http, content } = ctx;
-  if (!config.enabled || !http || !content?.getPublicUrl) return;
+  if (!config.enabled || !http || !content?.getPublicUrl) {
+    return;
+  }
 
   const now = Number.isFinite(clock) ? clock : Date.now();
   const queue = deliveries(ctx);
@@ -35,13 +39,17 @@ export async function deliverQueuedSyndication(ctx: PluginContext, clock: number
   });
   for (const { id } of items) {
     const current = await queue.getVersioned(id);
-    if (!current || current.value.dueAt > now) continue;
+    if (!current || current.value.dueAt > now) {
+      continue;
+    }
     const item = current.value;
     if (item.status === "sending") {
       await queue.compareAndSet(id, current.revision, { ...item, status: "uncertain" });
       continue;
     }
-    if (item.status !== "pending") continue;
+    if (item.status !== "pending") {
+      continue;
+    }
 
     const destination = config.destinations.find(({ name }) => name === item.destination);
     if (!destination || (await sha256Hex(destination.url)) !== item.endpointHash) {
@@ -76,7 +84,9 @@ export async function deliverQueuedSyndication(ctx: PluginContext, clock: number
       attempts: item.attempts + 1,
     };
     const claim = await queue.compareAndSet(id, current.revision, sending);
-    if (!claim.applied) continue;
+    if (!claim.applied) {
+      continue;
+    }
 
     let response: Response;
     try {

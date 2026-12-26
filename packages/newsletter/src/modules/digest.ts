@@ -1,4 +1,4 @@
-import type { StorageCollection } from "emdash";
+import { validatedStorage, z } from "../../../shared/src/validated-storage.ts";
 import type { ContentStateChangeEvent, PluginContext } from "emdash/plugin";
 
 import { sha256Hex, SubscriberRecordSchema } from "../../../shared/src/index.ts";
@@ -10,30 +10,40 @@ const BATCH_SIZE = 5;
 const MAX_ATTEMPTS = 3;
 const BATCH_CLAIM_MS = 120_000;
 
-interface PendingRecipient {
-  id: string;
-  attempts: number;
+const pendingRecipientSchema = z.object({ id: z.string(), attempts: z.number() });
+
+const jobsSchema = z.looseObject({
+  collection: z.string(),
+  entryId: z.string(),
+  title: z.string(),
+  listId: z.string(),
+  createdAt: z.string(),
+  status: z.enum(["queued", "completed"]),
+  claimedUntil: z.number(),
+  pending: z.array(pendingRecipientSchema),
+  inFlight: pendingRecipientSchema.nullable(),
+  sent: z.number(),
+  failed: z.number(),
+  skipped: z.number(),
+  uncertain: z.number(),
+  omittedByLimit: z.number().optional(),
+});
+
+type DigestJob = z.infer<typeof jobsSchema>;
+
+export function recordDigestFailure(
+  job: Pick<DigestJob, "pending" | "failed">,
+  recipient: z.infer<typeof pendingRecipientSchema>,
+): void {
+  if (recipient.attempts < MAX_ATTEMPTS) {
+    job.pending.push(recipient);
+  } else {
+    job.failed += 1;
+  }
 }
 
-interface DigestJob {
-  collection: string;
-  entryId: string;
-  title: string;
-  listId: string;
-  createdAt: string;
-  status: "queued" | "completed";
-  claimedUntil: number;
-  pending: PendingRecipient[];
-  inFlight: PendingRecipient | null;
-  sent: number;
-  failed: number;
-  skipped: number;
-  uncertain: number;
-  omittedByLimit?: number;
-}
-
-function jobs(ctx: PluginContext): StorageCollection<DigestJob> {
-  return ctx.storage.digest_jobs as StorageCollection<DigestJob>;
+function jobs(ctx: PluginContext) {
+  return validatedStorage(ctx.storage.digest_jobs, jobsSchema);
 }
 
 export async function recentDigestJobs(ctx: PluginContext) {
@@ -51,8 +61,12 @@ export async function enqueuePublishDigest(
 ): Promise<void> {
   const { digest } = await loadNewsletterConfig(ctx);
   const { collection, content } = event;
-  if (!digest.enabled || !digest.collections.includes(collection)) return;
-  if (typeof content.id !== "string" || !content.id) return;
+  if (!digest.enabled || !digest.collections.includes(collection)) {
+    return;
+  }
+  if (typeof content.id !== "string" || !content.id) {
+    return;
+  }
 
   // An already-active installation can receive this hook without reactivation after an update.
   if (ctx.cron && !(await ctx.cron.list()).some(({ name }) => name === DIGEST_TASK)) {
@@ -62,13 +76,17 @@ export async function enqueuePublishDigest(
   const collectionStorage = subscribers(ctx);
   const where = { status: "confirmed", listId: digest.listId };
   const { items } = await collectionStorage.query({ where, limit: digest.maxRecipients });
-  if (items.length === 0) return;
+  if (items.length === 0) {
+    return;
+  }
   const omittedByLimit =
     items.length === digest.maxRecipients
       ? Math.max(0, (await collectionStorage.count(where)) - items.length)
       : 0;
 
-  const title = (content.data as { title?: unknown } | undefined)?.title ?? content.title;
+  const data = content.data;
+  const title =
+    (data && typeof data === "object" && "title" in data ? data.title : undefined) ?? content.title;
   const id = await sha256Hex(
     JSON.stringify([collection, content.id, content.publishedAt ?? null, content.version ?? null]),
   );
@@ -92,7 +110,9 @@ export async function enqueuePublishDigest(
 
 export async function deliverPublishDigests(ctx: PluginContext): Promise<void> {
   const { email, content } = ctx;
-  if (!email || !content?.getPublicUrl || !(await loadNewsletterConfig(ctx)).digest.enabled) return;
+  if (!email || !content?.getPublicUrl || !(await loadNewsletterConfig(ctx)).digest.enabled) {
+    return;
+  }
 
   const queue = jobs(ctx);
   const now = Date.now();
@@ -103,22 +123,30 @@ export async function deliverPublishDigests(ctx: PluginContext): Promise<void> {
     orderBy: { createdAt: "asc" },
     limit: 1,
   });
-  if (!item) return;
+  if (!item) {
+    return;
+  }
 
   const { id } = item;
   const current = await queue.getVersioned(id);
-  if (!current || current.value.status !== "queued" || current.value.claimedUntil > now) return;
+  if (!current || current.value.status !== "queued" || current.value.claimedUntil > now) {
+    return;
+  }
 
   const job = current.value;
   job.claimedUntil = now + BATCH_CLAIM_MS;
   const claim = await queue.compareAndSet(id, current.revision, job);
-  if (!claim.applied) return;
+  if (!claim.applied) {
+    return;
+  }
 
   // Every checkpoint is fenced by the current storage revision.
   let revision = claim.revision;
   async function saveProgress() {
     const result = await queue.compareAndSet(id, revision, job);
-    if (!result.applied) throw new Error("Newsletter digest batch claim changed.");
+    if (!result.applied) {
+      throw new Error("Newsletter digest batch claim changed.");
+    }
     revision = result.revision;
   }
 
@@ -170,15 +198,16 @@ export async function deliverPublishDigests(ctx: PluginContext): Promise<void> {
       await email.send(message);
       job.sent += 1;
     } catch {
-      if (recipient.attempts < MAX_ATTEMPTS) job.pending.push(recipient);
-      else job.failed += 1;
+      recordDigestFailure(job, recipient);
     }
     job.inFlight = null;
     await saveProgress();
   }
 
   job.claimedUntil = 0;
-  if (job.pending.length === 0) job.status = "completed";
+  if (job.pending.length === 0) {
+    job.status = "completed";
+  }
   await saveProgress();
   if (job.status === "completed" && (job.failed || job.uncertain)) {
     ctx.log.warn("Newsletter digest completed with delivery issues", {

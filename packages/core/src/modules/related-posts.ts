@@ -1,18 +1,10 @@
-import {
-  RelatedIndexEntrySchema,
-  STORAGE_KEYS,
-  type RelatedIndexEntry,
-} from "../../../shared/src/index.ts";
+import { RelatedIndexEntrySchema, STORAGE_KEYS } from "../../../shared/src/index.ts";
+import type { RelatedIndexEntry } from "../../../shared/src/index.ts";
 import type { ContentStateChangeEvent, PluginContext } from "emdash/plugin";
 import { pluginRoute } from "emdash/plugin";
 
 import { backfillPublishedEntries } from "../../../shared/src/backfill.ts";
 import { loadCoreConfig } from "./config.js";
-
-function contentString(content: Record<string, unknown>, key: string): string | undefined {
-  const value = content[key];
-  return typeof value === "string" ? value : undefined;
-}
 
 export const RELATED_BACKFILL_TASK = "backfill-related-posts";
 const RELATED_BACKFILL_KEY = "state:related-backfill";
@@ -24,14 +16,18 @@ export async function restartRelatedBackfill(ctx: PluginContext): Promise<void> 
 
 export async function backfillRelatedPosts(ctx: PluginContext): Promise<void> {
   const config = await loadCoreConfig(ctx);
-  if (!config.modules["related-posts"]) return;
+  if (!config.modules["related-posts"]) {
+    return;
+  }
   const complete = await backfillPublishedEntries(
     ctx,
     RELATED_BACKFILL_KEY,
     config.relatedPosts.collections,
     writeRelatedEntry,
   );
-  if (complete) await ctx.cron?.cancel(RELATED_BACKFILL_TASK);
+  if (complete) {
+    await ctx.cron?.cancel(RELATED_BACKFILL_TASK);
+  }
 }
 
 export async function removeRelatedEntry(
@@ -47,8 +43,12 @@ export async function indexPublishedEntry(
   event: ContentStateChangeEvent,
 ): Promise<void> {
   const config = await loadCoreConfig(ctx);
-  if (!config.modules["related-posts"]) return;
-  if (!config.relatedPosts.collections.includes(event.collection)) return;
+  if (!config.modules["related-posts"]) {
+    return;
+  }
+  if (!config.relatedPosts.collections.includes(event.collection)) {
+    return;
+  }
   await writeRelatedEntry(ctx, event);
 }
 
@@ -56,17 +56,13 @@ async function writeRelatedEntry(
   ctx: PluginContext,
   event: ContentStateChangeEvent,
 ): Promise<void> {
-  const id = contentString(event.content, "id");
-  if (!id) return;
+  const { id, data } = event.content;
+  if (typeof id !== "string" || !id) {
+    return;
+  }
+  const fieldTitle = data && typeof data === "object" && "title" in data ? data.title : undefined;
 
-  const fieldData =
-    typeof event.content.data === "object" &&
-    event.content.data !== null &&
-    !Array.isArray(event.content.data)
-      ? (event.content.data as Record<string, unknown>)
-      : {};
-
-  let termIds: string[] = [];
+  let termIds: Array<string> = [];
   if (ctx.taxonomies) {
     try {
       const terms = await ctx.taxonomies.getEntryTerms(event.collection, id);
@@ -79,10 +75,13 @@ async function writeRelatedEntry(
   const entry: RelatedIndexEntry = {
     collection: event.collection,
     id,
-    slug: contentString(event.content, "slug") ?? id,
-    title: contentString(fieldData, "title") ?? contentString(event.content, "title") ?? "",
+    slug: typeof event.content.slug === "string" ? event.content.slug : id,
+    title:
+      (typeof fieldTitle === "string" ? fieldTitle : undefined) ??
+      (typeof event.content.title === "string" ? event.content.title : ""),
     termIds,
-    publishedAt: contentString(event.content, "publishedAt"),
+    publishedAt:
+      typeof event.content.publishedAt === "string" ? event.content.publishedAt : undefined,
   };
 
   await ctx.kv.set(
@@ -95,11 +94,15 @@ function scoreRelated(
   source: Pick<RelatedIndexEntry, "id" | "collection" | "termIds">,
   candidate: RelatedIndexEntry,
 ): number {
-  if (source.id === candidate.id && source.collection === candidate.collection) return -1;
+  if (source.id === candidate.id && source.collection === candidate.collection) {
+    return -1;
+  }
   const sourceTerms = new Set(source.termIds);
   let overlap = 0;
   for (const id of candidate.termIds) {
-    if (sourceTerms.has(id)) overlap += 1;
+    if (sourceTerms.has(id)) {
+      overlap += 1;
+    }
   }
   return overlap;
 }
@@ -112,7 +115,9 @@ export async function rankRelatedPosts(
   const scored = [];
   for (const row of listed) {
     const parsed = RelatedIndexEntrySchema.safeParse(row.value);
-    if (!parsed.success) continue;
+    if (!parsed.success) {
+      continue;
+    }
     const candidate = parsed.data;
     const score = scoreRelated(source, candidate);
     if (score > 0) {
@@ -149,7 +154,9 @@ export const relatedRoute = pluginRoute({
       return { items: [] };
     }
     const source = sourceParsed.data;
-    if (!(await ctx.content.getPublicUrl(collection, source.id))) return { items: [] };
+    if (!(await ctx.content.getPublicUrl(collection, source.id))) {
+      return { items: [] };
+    }
 
     const scored = await rankRelatedPosts(ctx, source);
     const candidates = scored.slice(0, config.relatedPosts.maxResults);

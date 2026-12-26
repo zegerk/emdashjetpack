@@ -1,6 +1,8 @@
+import { z } from "../../shared/src/validated-storage.ts";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 import { STORAGE_KEYS } from "../../shared/src/index.ts";
 
@@ -71,10 +73,12 @@ describe("DashCommerce verification", () => {
       body: { token },
     });
     expect(session.status).toBe(200);
-    const sessionBody = (await session.json()) as {
-      success: boolean;
-      data: { sessionToken: string };
-    };
+    const sessionBody = z
+      .object({
+        success: z.boolean(),
+        data: z.object({ sessionToken: z.string() }),
+      })
+      .parse(await session.json());
     expect(sessionBody.success).toBe(true);
 
     const check = await host.actions.routes.request("session-check", {
@@ -131,7 +135,8 @@ it("fails closed for inactive, expired, and malformed sessions or an unavailable
       method: "GET",
       url: `https://plugin.test/_emdash/api/plugins/emdashjetpack-memberships/session-check?sessionToken=${sessionToken}`,
     });
-    return response.json();
+    const payload: unknown = await response.json();
+    return payload;
   };
   for (const [key, status, expiresAt, outcome] of [
     ["cancelled", "cancelled", "2099-01-01T00:00:00.000Z", { active: false, reason: "inactive" }],
@@ -152,7 +157,8 @@ it("fails closed for inactive, expired, and malformed sessions or an unavailable
       method: "POST",
       body: { token },
     });
-    return response.json();
+    const payload: unknown = await response.json();
+    return payload;
   };
   await runtime.http.respond(
     stateUrl,

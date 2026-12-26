@@ -8,30 +8,31 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "deploy": "astro build && wrangler deploy",
+    "deploy": "astro build && cf deploy --prebuilt",
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.3.1",
-    "@astrojs/react": "^7.1.9",
-    "@emdash-cms/cloudflare": "^1.7.0",
+    "@astrojs/cloudflare": "^15.0.0",
+    "@astrojs/react": "^7.1.11",
+    "@emdash-cms/cloudflare": "^1.8.0",
     "@emdashjetpack/ai": "workspace:*",
     "@emdashjetpack/astro": "workspace:*",
     "@emdashjetpack/crm": "workspace:*",
     "@emdashjetpack/memberships": "workspace:*",
     "@emdashjetpack/newsletter": "workspace:*",
     "@emdashjetpack/social": "workspace:*",
-    "astro": "^7.4.14",
-    "emdash": "^1.7.0",
+    "astro": "^7.5.3",
+    "emdash": "^1.8.0",
     "emdashjetpack": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
-    "@cloudflare/workers-types": "^5.20260820.1",
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "cf": "^1.4.0",
     "lightningcss": "^1.33.0",
-    "wrangler": "^4.125.0"
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=22.23.4"

@@ -2,95 +2,105 @@
 import { JETPACK_NEWSLETTER_PLUGIN_ID, jetpackPluginBasePath } from "../plugin-paths.ts";
 
 interface Props {
-	pluginBasePath?: string;
-	listId?: string;
-	submitLabel?: string;
-	class?: string;
+  pluginBasePath?: string;
+  listId?: string;
+  submitLabel?: string;
+  class?: string;
 }
 
 const {
-	pluginBasePath = jetpackPluginBasePath(JETPACK_NEWSLETTER_PLUGIN_ID),
-	listId = "default",
-	submitLabel = "Subscribe",
-	class: className = "",
+  pluginBasePath = jetpackPluginBasePath(JETPACK_NEWSLETTER_PLUGIN_ID),
+  listId = "default",
+  submitLabel = "Subscribe",
+  class: className = "",
 } = Astro.props;
 ---
 
-<form class:list={["jetpack-newsletter-form", className]} action={`${pluginBasePath}/subscribe`} method="post" aria-label="Newsletter signup" data-jetpack-newsletter>
-	<label>
-		<span>Email</span>
-		<input type="email" name="email" required autocomplete="email" />
-	</label>
-	<div class="jetpack-newsletter-hp" aria-hidden="true">
-		<label>
-			<span>Website</span>
-			<input type="text" name="website_url" tabindex="-1" autocomplete="off" />
-		</label>
-	</div>
-	<button type="submit">{submitLabel}</button>
-	<p class="jetpack-newsletter-status" data-status role="status"></p>
+<form
+  class:list={["jetpack-newsletter-form", className]}
+  action={`${pluginBasePath}/subscribe`}
+  method="post"
+  aria-label="Newsletter signup"
+  data-jetpack-newsletter
+>
+  <label>
+    <span>Email</span>
+    <input type="email" name="email" required autocomplete="email" />
+  </label>
+  <div class="jetpack-newsletter-hp" aria-hidden="true">
+    <label>
+      <span>Website</span>
+      <input type="text" name="website_url" tabindex="-1" autocomplete="off" />
+    </label>
+  </div>
+  <button type="submit">{submitLabel}</button>
+  <p class="jetpack-newsletter-status" data-status role="status"></p>
 </form>
 
 <script
-	define:vars={{
-		listId,
-	}}
+  define:vars={{
+    listId,
+  }}
 >
-	const form = document.currentScript?.previousElementSibling?.closest("[data-jetpack-newsletter]");
-	const statusEl = form?.querySelector("[data-status]");
-	if (!(form instanceof HTMLFormElement) || !(statusEl instanceof HTMLElement)) {
-		/* not on this page */
-	} else {
-		form.addEventListener("submit", async (event) => {
-			event.preventDefault();
-			statusEl.textContent = "";
-			const button = form.querySelector('button[type="submit"]');
-			if (button) button.disabled = true;
-			const data = new FormData(form);
-			const payload = {
-				email: String(data.get("email") ?? ""),
-				listId,
-				website_url: String(data.get("website_url") ?? ""),
-			};
-			try {
-				const response = await fetch(form.action, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(payload),
-					credentials: "same-origin",
-				});
-				const envelope = await response.json();
-				const body = envelope?.data;
-				if (!response.ok || !envelope?.success || !body?.ok) {
-					throw new Error(body?.error ?? "request_failed");
-				}
-				statusEl.textContent =
-					body.status === "confirmed"
-						? "You're already subscribed."
-						: "Check your email to confirm your subscription.";
-				statusEl.dataset.state = "ok";
-				form.reset();
-			} catch {
-				statusEl.textContent = "Something went wrong. Please try again.";
-				statusEl.dataset.state = "error";
-			} finally {
-				if (button) button.disabled = false;
-			}
-		});
-	}
+  const form = document.currentScript?.previousElementSibling?.closest("[data-jetpack-newsletter]");
+  const statusEl = form?.querySelector("[data-status]");
+  if (form?.tagName !== "FORM" || !statusEl) {
+    /* not on this page */
+  } else {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      statusEl.textContent = "";
+      const button = form.querySelector('button[type="submit"]');
+      if (button) {
+        button.disabled = true;
+      }
+      const data = new FormData(form);
+      const payload = {
+        email: String(data.get("email") ?? ""),
+        listId,
+        website_url: String(data.get("website_url") ?? ""),
+      };
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          credentials: "same-origin",
+        });
+        const envelope = await response.json();
+        const body = envelope?.data;
+        if (!response.ok || !envelope?.success || !body?.ok) {
+          throw new Error(body?.error ?? "request_failed");
+        }
+        statusEl.textContent =
+          body.status === "confirmed"
+            ? "You're already subscribed."
+            : "Check your email to confirm your subscription.";
+        statusEl.dataset.state = "ok";
+        form.reset();
+      } catch {
+        statusEl.textContent = "Something went wrong. Please try again.";
+        statusEl.dataset.state = "error";
+      } finally {
+        if (button) {
+          button.disabled = false;
+        }
+      }
+    });
+  }
 </script>
 <style>
-	.jetpack-newsletter-hp {
-		position: absolute;
-		left: -10000px;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-	}
-	.jetpack-newsletter-status[data-state="error"] {
-		color: #b42318;
-	}
-	.jetpack-newsletter-status[data-state="ok"] {
-		color: #027a48;
-	}
+  .jetpack-newsletter-hp {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .jetpack-newsletter-status[data-state="error"] {
+    color: #b42318;
+  }
+  .jetpack-newsletter-status[data-state="ok"] {
+    color: #027a48;
+  }
 </style>

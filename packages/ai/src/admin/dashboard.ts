@@ -1,4 +1,5 @@
-import { blocks, elements, type BlockInteraction } from "@emdash-cms/blocks/server";
+import { blocks, elements } from "@emdash-cms/blocks/server";
+import { AdminFormSubmissionSchema } from "../../../shared/src/schemas.ts";
 import {
   AiConfigSchema,
   AiTranslationProviderSchema,
@@ -58,17 +59,16 @@ function dashboardResponse(config: Awaited<ReturnType<typeof loadAiConfig>>) {
 }
 
 function parseProvider(raw: string): (typeof AiTranslationProviderSchema.options)[number] | null {
-  const value = raw.trim().toLowerCase() as (typeof AiTranslationProviderSchema.options)[number];
-  return AiTranslationProviderSchema.safeParse(value).success ? value : null;
+  return AiTranslationProviderSchema.safeParse(raw.trim().toLowerCase()).data ?? null;
 }
 
 export const adminRoute = pluginRoute({
   methods: ["POST"],
   request: { body: "json" },
   handler: async (routeCtx, ctx) => {
-    const input = routeCtx.input as BlockInteraction;
+    const input = AdminFormSubmissionSchema.safeParse(routeCtx.input).data;
 
-    if (input.type === "form_submit" && input.action_id === "save-ai") {
+    if (input?.action_id === "save-ai") {
       const current = await loadAiConfig(ctx);
       const enabled = "enabled" in input.values ? Boolean(input.values.enabled) : current.enabled;
       const defaultLocale =

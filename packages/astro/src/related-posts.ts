@@ -13,7 +13,7 @@ export async function fetchJetpackRelatedPosts(
   siteOrigin: string,
   contentId: string,
   collection = "posts",
-): Promise<JetpackRelatedItem[]> {
+): Promise<Array<JetpackRelatedItem>> {
   try {
     const endpoint = new URL(`${jetpackPluginBasePath(JETPACK_PLUGIN_ID)}/related`, siteOrigin);
     endpoint.searchParams.set("collection", collection);
@@ -21,16 +21,38 @@ export async function fetchJetpackRelatedPosts(
     const response = await fetch(endpoint, {
       headers: { Accept: "application/json" },
     });
-    if (!response.ok) return [];
-    const payload = (await response.json()) as { success?: boolean; data?: { items?: unknown } };
-    const items = payload?.data?.items;
-    if (payload?.success !== true || !Array.isArray(items)) return [];
+    if (!response.ok) {
+      return [];
+    }
+    const payload: unknown = await response.json();
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      !("success" in payload) ||
+      payload.success !== true ||
+      !("data" in payload)
+    ) {
+      return [];
+    }
+    const data = payload.data;
+    if (!data || typeof data !== "object" || !("items" in data) || !Array.isArray(data.items)) {
+      return [];
+    }
+    const items: Array<unknown> = data.items;
     return items.filter(
       (item): item is JetpackRelatedItem =>
         typeof item === "object" &&
         item !== null &&
-        typeof (item as JetpackRelatedItem).url === "string" &&
-        typeof (item as JetpackRelatedItem).title === "string",
+        "url" in item &&
+        typeof item.url === "string" &&
+        "title" in item &&
+        typeof item.title === "string" &&
+        "id" in item &&
+        typeof item.id === "string" &&
+        "slug" in item &&
+        typeof item.slug === "string" &&
+        "score" in item &&
+        typeof item.score === "number",
     );
   } catch {
     return [];

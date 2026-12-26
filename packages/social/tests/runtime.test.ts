@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vite-plus/test";
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 import { sha256Hex } from "../../shared/src/index.ts";
 import { SYNDICATE_TASK } from "../src/modules/deliver.js";
 import type { SocialDelivery } from "../src/modules/queue.js";
@@ -34,10 +35,14 @@ it("delivers a published post to two webhooks and retries only the unacknowledge
     slug: "hello-social",
     data: { title: "Hello social" },
   });
-  if (!created.success) throw new Error(created.error.message);
+  if (!created.success) {
+    throw new Error(created.error.message);
+  }
   const { id } = created.data.item;
   const published = await runtime.actions.content.publish("posts", id);
-  if (!published.success) throw new Error(published.error.message);
+  if (!published.success) {
+    throw new Error(published.error.message);
+  }
   await runtime.waitForDeferredTasks();
   expect(await runtime.inspect.content.publicUrl("posts", id)).toContain("/posts/hello-social");
 

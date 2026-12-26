@@ -1,8 +1,5 @@
-import {
-  MembershipsConfigSchema,
-  STORAGE_KEYS,
-  type MembershipsConfig,
-} from "../../../shared/src/index.ts";
+import { MembershipsConfigSchema, STORAGE_KEYS } from "../../../shared/src/index.ts";
+import type { MembershipsConfig } from "../../../shared/src/index.ts";
 import type { PluginContext } from "emdash/plugin";
 
 export async function loadMembershipsConfig(ctx: PluginContext): Promise<MembershipsConfig> {

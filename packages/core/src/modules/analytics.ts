@@ -13,12 +13,23 @@ const analyticsPrefix = "ana:rollup:";
 
 export async function pageviewsToday(ctx: PluginContext) {
   const rows = await ctx.kv.list(`${analyticsPrefix}${utcDateKey()}:`);
-  const paths: { path: string; views: number }[] = [];
+  const paths: Array<{ path: string; views: number }> = [];
   let total = 0;
   for (const { value } of rows) {
-    const row = value as { path?: unknown; views?: unknown } | null;
-    if (!row || typeof row.path !== "string" || typeof row.views !== "number") continue;
-    if (!Number.isSafeInteger(row.views) || row.views < 1) continue;
+    const row = value;
+    if (
+      !row ||
+      typeof row !== "object" ||
+      !("path" in row) ||
+      !("views" in row) ||
+      typeof row.path !== "string" ||
+      typeof row.views !== "number"
+    ) {
+      continue;
+    }
+    if (!Number.isSafeInteger(row.views) || row.views < 1) {
+      continue;
+    }
     total += row.views;
     paths.push({ path: row.path, views: row.views });
   }
@@ -49,7 +60,9 @@ async function incrementPathViews(ctx: PluginContext, path: string): Promise<num
       views,
       date,
     });
-    if (written.applied) return views;
+    if (written.applied) {
+      return views;
+    }
   }
   throw new Error("Analytics counter busy. Please retry.");
 }

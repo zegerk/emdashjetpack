@@ -1,3 +1,5 @@
+import cloudflare from "@cloudflare/oxlint-config/vite-plus";
+import landmines from "@interfere/landmines/configs/recommended.json" with { type: "json" };
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
@@ -21,8 +23,32 @@ export default defineConfig({
   },
   fmt: {},
   lint: {
-    jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
-    rules: { "vite-plus/prefer-vite-plus-imports": "error" },
+    extends: [cloudflare],
+    env: cloudflare.env,
+    ignorePatterns: cloudflare.ignorePatterns,
+    jsPlugins: [
+      ...landmines.jsPlugins,
+      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
+    ],
+    rules: {
+      ...Object.fromEntries(Object.keys(landmines.rules).map((rule) => [rule, "error"] as const)),
+      "vite-plus/prefer-vite-plus-imports": "error",
+    },
+    overrides: [
+      { files: ["**/*.astro"], globals: { Astro: "readonly" } },
+      {
+        files: ["packages/astro/src/components/JetpackAnalytics.astro"],
+        globals: { contentId: "readonly", beaconUrl: "readonly", path: "readonly" },
+      },
+      {
+        files: ["packages/astro/src/components/NewsletterForm.astro"],
+        globals: { listId: "readonly", tags: "readonly" },
+      },
+      {
+        files: ["packages/astro/src/components/LeadCaptureForm.astro"],
+        globals: { source: "readonly", tags: "readonly" },
+      },
+    ],
     options: { typeAware: true, typeCheck: true },
   },
 });

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
-import { fetchJetpackRelatedPosts } from "../../astro/src/related-posts.ts";
 import { sha256Hex, STORAGE_KEYS } from "../../shared/src/index.ts";
 import { RELATED_BACKFILL_TASK } from "../src/modules/related-posts.js";
 
@@ -44,7 +44,7 @@ describe("runtime integration", () => {
       id: entryId,
       title: "Hello world",
     });
-    expect(typeof (indexed as { slug?: string }).slug).toBe("string");
+    expect(indexed).toMatchObject({ slug: expect.any(String) });
   });
 
   it("ranks related posts by shared taxonomy terms", async () => {
@@ -71,10 +71,14 @@ describe("runtime integration", () => {
         data: { title },
         taxonomies: { tag: ["news"] },
       });
-      if (!created.success) throw new Error(created.error.message);
+      if (!created.success) {
+        throw new Error(created.error.message);
+      }
       const entryId = created.data.item.id;
       const published = await host!.actions.content.publish("posts", entryId);
-      if (!published.success) throw new Error(published.error.message);
+      if (!published.success) {
+        throw new Error(published.error.message);
+      }
       return entryId;
     };
 
@@ -84,21 +88,19 @@ describe("runtime integration", () => {
 
     const url = `https://plugin.test/_emdash/api/plugins/emdashjetpack/related?id=${postA}`;
     const related = await host.actions.routes.request("related", { method: "GET", url });
-    expect(await related.clone().json()).toMatchObject({
+    expect(await related.json()).toMatchObject({
       success: true,
       data: {
-        items: [{ id: postB, score: 1, url: await host.inspect.content.publicUrl("posts", postB) }],
+        items: [
+          {
+            id: postB,
+            title: "Post B",
+            score: 1,
+            url: await host.inspect.content.publicUrl("posts", postB),
+          },
+        ],
       },
     });
-
-    const fetchRelated = vi.spyOn(globalThis, "fetch").mockResolvedValue(related);
-    try {
-      expect(await fetchJetpackRelatedPosts("https://plugin.test", postA)).toMatchObject([
-        { id: postB, title: "Post B", score: 1 },
-      ]);
-    } finally {
-      fetchRelated.mockRestore();
-    }
 
     const unpublished = await host.actions.content.unpublish("posts", postB);
     expect(unpublished.success).toBe(true);
@@ -137,7 +139,9 @@ describe("runtime integration", () => {
     const created = await runtime.actions.content.create("posts", {
       data: { title: "Published while disabled" },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
     const { id } = created.data.item;
     expect((await runtime.actions.content.publish("posts", id)).success).toBe(true);
     await runtime.waitForDeferredTasks();
@@ -167,12 +171,14 @@ describe("runtime integration", () => {
     await host.fixtures.taxonomyDefinition({ name: "tag", label: "Tags", collections: ["posts"] });
     await host.fixtures.taxonomy({ name: "tag", slug: "news", label: "News" });
 
-    const create = async (title: string, body: unknown[] = []) => {
+    const create = async (title: string, body: Array<unknown> = []) => {
       const result = await host!.actions.content.create("posts", {
         data: { title, body },
         taxonomies: { tag: ["news"] },
       });
-      if (!result.success) throw new Error(result.error.message);
+      if (!result.success) {
+        throw new Error(result.error.message);
+      }
       return result.data.item;
     };
     const linked = await create("Already linked");

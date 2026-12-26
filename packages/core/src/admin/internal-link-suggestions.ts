@@ -1,4 +1,5 @@
-import { blocks, type Block } from "@emdash-cms/blocks/server";
+import { blocks } from "@emdash-cms/blocks/server";
+import type { Block } from "@emdash-cms/blocks/server";
 import { pluginRoute } from "emdash/plugin";
 
 import { extractContentLinks, linkDestination } from "../../../shared/src/content-links.ts";
@@ -11,7 +12,9 @@ export const internalLinkSuggestions = pluginRoute({
   request: { body: "json" },
   handler: async ({ ui }, ctx) => {
     const entry = ui?.entry;
-    if (!entry || !ctx.content?.getPublicUrl) return { blocks: [] };
+    if (!entry || !ctx.content?.getPublicUrl) {
+      return { blocks: [] };
+    }
 
     const config = await loadCoreConfig(ctx);
     if (
@@ -26,7 +29,9 @@ export const internalLinkSuggestions = pluginRoute({
     }
 
     const content = await getSavedEditorEntry(ctx, entry.collection, entry.id);
-    if (!content) return { blocks: [] };
+    if (!content) {
+      return { blocks: [] };
+    }
     const terms = (await ctx.taxonomies?.getEntryTerms(entry.collection, entry.id)) ?? [];
     const candidates = await rankRelatedPosts(ctx, {
       collection: entry.collection,
@@ -40,15 +45,19 @@ export const internalLinkSuggestions = pluginRoute({
       Boolean(pageUrl),
     );
     const linked = new Set(links.map(linkDestination));
-    const suggestions: Block[] = [];
+    const suggestions: Array<Block> = [];
     const limit = Math.min(config.relatedPosts.maxResults, 5);
     for (const candidate of candidates.slice(0, 20)) {
       const url = await ctx.content.getPublicUrl(entry.collection, candidate.id);
-      if (!url || linked.has(linkDestination(url))) continue;
+      if (!url || linked.has(linkDestination(url))) {
+        continue;
+      }
       suggestions.push(
         blocks.section(`${candidate.title || candidate.slug} · ${url}`.slice(0, 1800)),
       );
-      if (suggestions.length >= limit) break;
+      if (suggestions.length >= limit) {
+        break;
+      }
     }
 
     return {

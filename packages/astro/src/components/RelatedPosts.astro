@@ -1,89 +1,87 @@
 ---
-import {
-	fetchJetpackRelatedPosts,
-	type JetpackRelatedItem,
-} from "../related-posts.js";
+import { fetchJetpackRelatedPosts } from "../related-posts.js";
+import type { JetpackRelatedItem } from "../related-posts.js";
 
 interface Props {
-	contentId: string;
-	items?: JetpackRelatedItem[];
-	collection?: string;
-	heading?: string;
-	headingId?: string;
-	allPostsHref?: string;
-	class?: string;
+  contentId: string;
+  items?: Array<JetpackRelatedItem>;
+  collection?: string;
+  heading?: string;
+  headingId?: string;
+  allPostsHref?: string;
+  class?: string;
 }
 
 const {
-	contentId,
-	items: itemsProp,
-	collection = "posts",
-	heading = "Continue reading",
-	headingId = "continue-reading",
-	allPostsHref = "/posts",
-	class: className = "",
+  contentId,
+  items: itemsProp,
+  collection = "posts",
+  heading = "Continue reading",
+  headingId = "continue-reading",
+  allPostsHref = "/posts",
+  class: className = "",
 } = Astro.props;
 
 const items =
-	itemsProp ??
-	(await fetchJetpackRelatedPosts(Astro.url.origin, contentId, collection));
+  itemsProp ?? (await fetchJetpackRelatedPosts(Astro.url.origin, contentId, collection));
 ---
 
-{
-	items.length > 0 && (
-		<section class:list={["band", "section", "jetpack-related", className]} aria-labelledby={headingId}>
-			<div class="frame related">
-				<div class="section-head">
-					<h2 id={headingId} class="section-head__title">
-						{heading}
-					</h2>
-					<a href={allPostsHref} class="arrow-link">
-						All posts
-						<svg
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="1.75"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M5 12h14" />
-							<path d="m12 5 7 7-7 7" />
-						</svg>
-					</a>
-				</div>
-				<div class="post-grid">
-					{items.map((item) => (
-						<article class="jetpack-related__card">
-							<h3 class="jetpack-related__title">
-								<a href={item.url}>{item.title}</a>
-							</h3>
-						</article>
-					))}
-				</div>
-			</div>
-		</section>
-	)
-}
+{items.length > 0 && (
+  <section
+    class:list={["band", "section", "jetpack-related", className]}
+    aria-labelledby={headingId}
+  >
+    <div class="frame related">
+      <div class="section-head">
+        <h2 id={headingId} class="section-head__title">
+          {heading}
+        </h2>
+        <a href={allPostsHref} class="arrow-link">
+          All posts
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </a>
+      </div>
+      <div class="post-grid">
+        {items.map((item) => (
+          <article class="jetpack-related__card">
+            <h3 class="jetpack-related__title">
+              <a href={item.url}>{item.title}</a>
+            </h3>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+)}
 
 <style>
-	.jetpack-related__card {
-		padding: var(--space-md);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		background: var(--color-surface);
-	}
-	.jetpack-related__title {
-		margin: 0;
-		font-size: var(--text-md);
-		line-height: var(--leading-snug);
-	}
-	.jetpack-related__title a {
-		color: inherit;
-		text-decoration: none;
-	}
-	.jetpack-related__title a:hover {
-		text-decoration: underline;
-	}
+  .jetpack-related__card {
+    padding: var(--space-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .jetpack-related__title {
+    margin: 0;
+    font-size: var(--text-md);
+    line-height: var(--leading-snug);
+  }
+  .jetpack-related__title a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .jetpack-related__title a:hover {
+    text-decoration: underline;
+  }
 </style>

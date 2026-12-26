@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginTestHost, type PluginTestHost } from "@emdash-cms/plugin-test";
+import { createPluginTestHost } from "@emdash-cms/plugin-test";
+import type { PluginTestHost } from "@emdash-cms/plugin-test";
 
 let host: PluginTestHost | undefined;
 

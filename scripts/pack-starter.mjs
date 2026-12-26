@@ -6,10 +6,13 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2).filter((arg) => arg !== "--");
-if (args.length > 1) throw new Error("Usage: pnpm starter:pack [archive.tar.gz]");
+if (args.length > 1) {
+  throw new Error("Usage: pnpm starter:pack [archive.tar.gz]");
+}
 const archive = args[0] ? resolve(args[0]) : join(root, "dist/emdashjetpack-starter.tar.gz");
-if (existsSync(archive))
+if (existsSync(archive)) {
   throw new Error(`Archive already exists at ${archive}. Choose a new path.`);
+}
 const scratch = mkdtempSync(join(tmpdir(), "jetpack-starter-pack-"));
 const target = join(scratch, "emdashjetpack-starter");
 mkdirSync(dirname(archive), { recursive: true });

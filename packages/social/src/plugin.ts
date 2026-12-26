@@ -10,9 +10,14 @@ import {
 import { enqueuePublishSyndication } from "./modules/queue.js";
 
 function publishTitle(event: ContentStateChangeEvent): string {
-  const fromData = (event.content.data as { title?: unknown } | undefined)?.title;
-  if (typeof fromData === "string" && fromData) return fromData;
-  if (typeof event.content.title === "string" && event.content.title) return event.content.title;
+  const data = event.content.data;
+  const fromData = data && typeof data === "object" && "title" in data ? data.title : undefined;
+  if (typeof fromData === "string" && fromData) {
+    return fromData;
+  }
+  if (typeof event.content.title === "string" && event.content.title) {
+    return event.content.title;
+  }
   return "Untitled";
 }
 
@@ -23,12 +28,16 @@ const plugin: SandboxedPlugin = {
       await ctx.cron?.cancel(SYNDICATE_TASK);
     },
     cron: async ({ name, scheduledAt }, ctx) => {
-      if (name === SYNDICATE_TASK) await deliverQueuedSyndication(ctx, Date.parse(scheduledAt));
+      if (name === SYNDICATE_TASK) {
+        await deliverQueuedSyndication(ctx, Date.parse(scheduledAt));
+      }
     },
     "content:afterPublish": async (event, ctx) => {
       const config = await loadSocialConfig(ctx);
       const id = event.content.id;
-      if (typeof id !== "string" || !id) return;
+      if (typeof id !== "string" || !id) {
+        return;
+      }
       await enqueuePublishSyndication(ctx, config, {
         collection: event.collection,
         id,

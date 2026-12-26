@@ -1,5 +1,6 @@
 import { STORAGE_KEYS } from "../../../shared/src/index.ts";
-import { NewsletterConfigSchema, type NewsletterConfig } from "../../../shared/src/schemas.ts";
+import { NewsletterConfigSchema } from "../../../shared/src/schemas.ts";
+import type { NewsletterConfig } from "../../../shared/src/schemas.ts";
 import type { PluginContext } from "emdash/plugin";
 
 export async function loadNewsletterConfig(ctx: PluginContext): Promise<NewsletterConfig> {

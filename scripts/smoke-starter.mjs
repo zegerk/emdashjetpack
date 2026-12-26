@@ -4,6 +4,7 @@ import { randomInt } from "node:crypto";
 import { once } from "node:events";
 import {
   copyFileSync,
+  globSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -13,6 +14,7 @@ import {
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -61,12 +63,14 @@ async function availablePort() {
     try {
       await once(probe, "listening");
     } catch (error) {
-      if (error.code === "EADDRINUSE") continue;
+      if (error.code === "EADDRINUSE") {
+        continue;
+      }
       throw error;
     }
-    await new Promise((resolve, reject) =>
-      probe.close((error) => (error ? reject(error) : resolve())),
-    );
+    await new Promise((resolve, reject) => {
+      probe.close((error) => (error ? reject(error) : resolve()));
+    });
     return port;
   }
   throw new Error("Could not find a local port for the starter smoke test");
@@ -75,9 +79,13 @@ async function availablePort() {
 async function waitFor(condition, description, timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (server?.exitCode !== null || server.signalCode) throw new Error("Starter server exited");
+    if (server?.exitCode !== null || server.signalCode) {
+      throw new Error("Starter server exited");
+    }
     const result = await condition();
-    if (result) return result;
+    if (result) {
+      return result;
+    }
     await delay(250);
   }
   throw new Error(`Timed out waiting for ${description}`);
@@ -162,7 +170,7 @@ async function verifyRelatedPosts(origin, headers) {
     const { item } = await postJson(
       origin,
       posts,
-      { slug, data: { title }, ...(term ? { taxonomies: { tag: [term.slug] } } : {}) },
+      { slug, data: { title }, ...(term ? { taxonomies: { tag: [term.slug] } } : null) },
       { headers, status: 201 },
     );
     await postJson(origin, `${posts}/${item.id}/publish`, { publishedAt }, { headers });
@@ -269,7 +277,7 @@ async function verifyMigratedSeo(origin, headers) {
           seo_description: "Rank Math description",
         },
         ...(fallback
-          ? {}
+          ? null
           : { seo: { title: "Native SEO title", description: "Native SEO description" } }),
       },
       { headers, status: 201 },
@@ -312,12 +320,26 @@ async function verifyMigratedSeo(origin, headers) {
 }
 
 function runLocalSql(sql) {
-  const output = execFileSync(
-    "pnpm",
-    ["exec", "wrangler", "d1", "execute", "DB", "--local", "--json", "--command", sql],
-    { cwd: site, encoding: "utf8", timeout: 30_000 },
-  );
-  return JSON.parse(output)[0].results;
+  const databases = globSync([".cloudflare/state/**/*.sqlite", ".wrangler/state/**/*.sqlite"], {
+    cwd: site,
+  });
+  for (const path of databases) {
+    const database = new DatabaseSync(join(site, path));
+    try {
+      const options = database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'options'")
+        .get();
+      if (options) {
+        return database
+          .prepare(sql)
+          .all()
+          .map((row) => ({ ...row }));
+      }
+    } finally {
+      database.close();
+    }
+  }
+  throw new Error("The local EmDash D1 database was not found");
 }
 
 function localState() {
@@ -429,14 +451,17 @@ async function verifyStandaloneNewsletter(origin, adminHeaders, leadState) {
     }
     const confirmLink = await waitFor(() => {
       for (const [match] of log.matchAll(/https?:\/\/[^\s"'\\<>]+/g)) {
-        if (!URL.canParse(match)) continue;
+        if (!URL.canParse(match)) {
+          continue;
+        }
         const url = new URL(match);
         if (
           url.origin === origin &&
           url.pathname === `${newsletterPath}/confirm` &&
           url.searchParams.get("token")
-        )
+        ) {
           return url;
+        }
       }
     }, "the local confirmation email");
 
@@ -465,7 +490,9 @@ async function verifyStandaloneNewsletter(origin, adminHeaders, leadState) {
       console.log("Agent-browser verified Newsletter signup, confirmation, and unsubscribe.");
     }
   } finally {
-    if (browserSession) browser("close");
+    if (browserSession) {
+      browser("close");
+    }
   }
 }
 
@@ -481,7 +508,17 @@ async function verifyMembership(origin) {
   const memberCookie = membership.headers
     .getSetCookie()
     .find((line) => line.startsWith("jetpack_member="));
-  assert.ok(memberCookie, "An active subscription did not create a member cookie");
+  if (!memberCookie) {
+    const probe = await request(origin, "/_emdash/api/plugins/emdashjetpack-memberships/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ token: fixtureToken }),
+    });
+    const envelope = await probe.json();
+    assert.fail(
+      `Membership exchange did not set a cookie (session status ${probe.status}, provider result ${envelope.data?.error ?? envelope.error?.code ?? "ok"})`,
+    );
+  }
   assert.match(memberCookie, /; HttpOnly(?:;|$)/i);
   assert.match(memberCookie, /; SameSite=Lax(?:;|$)/i);
   assert.match(memberCookie, /; Path=\/(?:;|$)/i);
@@ -531,10 +568,12 @@ async function verifyMembership(origin) {
 }
 
 async function stopServer() {
-  if (!server || server.exitCode !== null || server.signalCode) return;
+  if (!server || server.exitCode !== null || server.signalCode) {
+    return;
+  }
   const closed = once(server, "close");
   server.kill("SIGTERM");
-  const timer = setTimeout(() => server.kill("SIGKILL"), 5_000);
+  const timer = setTimeout(() => server.kill("SIGKILL"), 5000);
   try {
     await closed;
   } finally {
@@ -607,7 +646,7 @@ async function verifyNpmSocial(origin, headers) {
       action_id: "save-social",
       values: {
         enabled: true,
-        destinations: "news https://social-webhook.jetpack-smoke.test/receive",
+        destinations: "news https://1.0.0.1/receive",
       },
     },
     { headers },
@@ -745,6 +784,22 @@ try {
   for (const file of ["starter-sandbox.mjs", "membership-token.mjs"]) {
     copyFileSync(join(root, "scripts", "fixtures", file), join(site, "src", file));
   }
+  const workerPath = join(site, "src/worker.ts");
+  const worker = readFileSync(workerPath, "utf8");
+  const bridgeExport =
+    'export { EmDashRoom, EmDashRoomSite, PluginBridge } from "@emdash-cms/cloudflare/worker";';
+  assert.ok(
+    worker.includes(bridgeExport),
+    "Starter is missing the Cloudflare plugin bridge export",
+  );
+  writeFileSync(
+    workerPath,
+    worker.replace(
+      bridgeExport,
+      'export { EmDashRoom, EmDashRoomSite } from "@emdash-cms/cloudflare/worker";\n' +
+        'export { PluginBridge } from "./starter-sandbox.mjs";',
+    ),
+  );
   writeFileSync(configPath, config.replace(runner, 'sandboxRunner: "/src/starter-sandbox.mjs"'));
 
   const dependencies = [
@@ -810,12 +865,13 @@ try {
       async () => {
         try {
           const response = await request(origin, "/_emdash/api/health", {
-            signal: AbortSignal.timeout(5_000),
+            signal: AbortSignal.timeout(5000),
           });
           return response.ok;
         } catch (error) {
-          if (error.cause instanceof TypeError || error.cause?.name === "TimeoutError")
+          if (error.cause instanceof TypeError || error.cause?.name === "TimeoutError") {
             return false;
+          }
           throw error;
         }
       },
@@ -942,7 +998,7 @@ try {
     "Starter smoke passed: HTTP checks for Core admin, editor link suggestions, analytics, leads, standalone Newsletter signup, confirmation and unsubscribe, related posts, migrated SEO and redirects, and membership.",
   );
 } catch (error) {
-  console.error(log.replace(/token=[a-f0-9]+/gi, "token=[redacted]"));
+  console.error(log.replaceAll(/token=[a-f0-9]+/gi, "token=[redacted]"));
   throw error;
 } finally {
   await stopServer();

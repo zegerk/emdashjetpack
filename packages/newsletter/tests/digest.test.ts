@@ -1,85 +1,89 @@
-import type { PluginContext } from "emdash/plugin";
-import { expect, it, vi } from "vite-plus/test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { expect, it } from "vite-plus/test";
 
-import { deliverPublishDigests } from "../src/modules/digest.js";
+import { STORAGE_KEYS } from "../../shared/src/index.ts";
+import { DIGEST_TASK, recordDigestFailure } from "../src/modules/digest.js";
 
-it("retries only failed recipients and bounds each batch", async () => {
-  const recipients = ["one", "two", "three", "four", "five", "six"];
-  let job = {
-    collection: "posts",
-    entryId: "post",
-    title: "A post",
-    listId: "default",
-    createdAt: "2026-01-01T00:00:00.000Z",
-    status: "queued",
-    claimedUntil: 0,
-    pending: recipients.map((id) => ({ id, attempts: id === "six" ? 2 : 0 })),
-    inFlight: null,
-    sent: 0,
+it("queues a retry only while the recipient has attempts remaining", () => {
+  const job: { pending: Array<{ id: string; attempts: number }>; failed: number } = {
+    pending: [{ id: "six", attempts: 2 }],
     failed: 0,
-    skipped: 0,
-    uncertain: 0,
   };
-  let rejectOnce = true;
-  const send = vi.fn(async ({ to }: { to: string }) => {
-    if (to === "six@example.com") throw new Error("Transport rejected the recipient");
-    if (to === "two@example.com" && rejectOnce) {
-      rejectOnce = false;
-      throw new Error("Transport temporarily unavailable");
+  recordDigestFailure(job, { id: "two", attempts: 1 });
+  expect(job.pending).toEqual([
+    { id: "six", attempts: 2 },
+    { id: "two", attempts: 1 },
+  ]);
+  expect(job.pending.shift()).toEqual({ id: "six", attempts: 2 });
+  recordDigestFailure(job, { id: "six", attempts: 3 });
+  expect(job).toEqual({ pending: [{ id: "two", attempts: 1 }], failed: 1 });
+});
+
+it("bounds a digest batch and prevents concurrent runs from sending duplicates", async () => {
+  const host = await createPluginRuntimeTestHost();
+  try {
+    await host.actions.plugin.activate();
+    await host.fixtures.plugin.setting(STORAGE_KEYS.newsletterConfig(), {
+      digest: { enabled: true },
+    });
+    await host.fixtures.collection({
+      slug: "posts",
+      label: "Posts",
+      fields: [{ slug: "title", label: "Title", type: "string", required: true }],
+    });
+    const entry = await host.fixtures.content("posts", {
+      slug: "digest-post",
+      status: "published",
+      data: { title: "A post" },
+    });
+    const recipients = ["one", "two", "three", "four", "five", "six"];
+    const timestamp = new Date().toISOString();
+    for (const id of recipients) {
+      await host.fixtures.plugin.storage("subscribers", id, {
+        email: `${id}@example.com`,
+        listId: "default",
+        status: "confirmed",
+        unsubscribeToken: "fixture",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      });
     }
-  });
-  let revision = 0;
-  const ctx = {
-    settings: { get: async () => ({ digest: { enabled: true } }) },
-    email: { send },
-    storage: {
-      digest_jobs: {
-        query: async () => ({
-          items: job.status === "queued" ? [{ id: "job", data: structuredClone(job) }] : [],
-        }),
-        getVersioned: async () => ({ value: structuredClone(job), revision: String(revision) }),
-        compareAndSet: async (_id: string, expected: string, value: typeof job) => {
-          if (expected !== String(revision)) return { applied: false };
-          job = structuredClone(value);
-          revision += 1;
-          return { applied: true, revision: String(revision) };
-        },
-      },
-      subscribers: {
-        get: async (id: string) => ({
-          email: `${id}@example.com`,
-          listId: "default",
-          status: "confirmed",
-          unsubscribeToken: "token",
-          createdAt: "2026-01-01T00:00:00.000Z",
-          updatedAt: "2026-01-01T00:00:00.000Z",
-        }),
-      },
-    },
-    content: { getPublicUrl: async () => "https://example.com/posts/post" },
-    site: { name: "Site" },
-    log: { warn: vi.fn() },
-    url: (path: string) => `https://example.com${path}`,
-    plugin: { id: "emdashjetpack-newsletter" },
-  } as unknown as PluginContext;
-
-  await Promise.all([deliverPublishDigests(ctx), deliverPublishDigests(ctx)]);
-  expect(send).toHaveBeenCalledTimes(5);
-  expect(job).toMatchObject({
-    status: "queued",
-    claimedUntil: 0,
-    sent: 4,
-    pending: [
-      { id: "six", attempts: 2 },
-      { id: "two", attempts: 1 },
-    ],
-    inFlight: null,
-  });
-
-  await deliverPublishDigests(ctx);
-  await deliverPublishDigests(ctx);
-  expect(send.mock.calls.map(([{ to }]) => to)).toEqual(
-    [...recipients, "two"].map((id) => `${id}@example.com`),
-  );
-  expect(job).toMatchObject({ status: "completed", sent: 5, pending: [], failed: 1 });
+    await host.fixtures.plugin.storage("digest_jobs", "job", {
+      collection: "posts",
+      entryId: entry.id,
+      title: "A post",
+      listId: "default",
+      createdAt: timestamp,
+      status: "queued",
+      claimedUntil: 0,
+      pending: recipients.map((id) => ({ id, attempts: 0 })),
+      inFlight: null,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      uncertain: 0,
+    });
+    const run = () =>
+      host.transport.invokeHook("cron", { name: DIGEST_TASK, scheduledAt: timestamp });
+    await Promise.all([run(), run()]);
+    expect(await host.inspect.email()).toHaveLength(5);
+    expect(await host.inspect.storage.get("digest_jobs", "job")).toMatchObject({
+      status: "queued",
+      claimedUntil: 0,
+      sent: 5,
+      pending: [{ id: "six", attempts: 0 }],
+      inFlight: null,
+    });
+    await run();
+    await run();
+    expect(await host.inspect.email()).toHaveLength(6);
+    expect(await host.inspect.storage.get("digest_jobs", "job")).toMatchObject({
+      status: "completed",
+      sent: 6,
+      pending: [],
+      failed: 0,
+    });
+  } finally {
+    await host.dispose();
+  }
 });

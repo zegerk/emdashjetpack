@@ -131,6 +131,7 @@ On a detail page, set the `getEmDashEntry` hint before handling a miss: a miss c
 ---
 import { PortableText } from "emdash/ui";
 ---
+
 <PortableText value={post.data.content} />
 ```
 
@@ -146,9 +147,10 @@ import { PortableText } from "emdash/ui";
 import Diagram from "./blocks/Diagram.astro";
 
 const customTypes = {
-	"publication.diagram": Diagram,
+  "publication.diagram": Diagram,
 };
 ---
+
 <PortableText value={page.data.content} components={{ type: customTypes }} />
 ```
 
@@ -166,8 +168,8 @@ import Hero from "../components/blocks/Hero.astro";
 import FeatureGrid from "../components/blocks/FeatureGrid.astro";
 
 const components = defineBlockComponents<PageLayoutBlock>({
-	hero: Hero,
-	feature_grid: FeatureGrid,
+  hero: Hero,
+  feature_grid: FeatureGrid,
 });
 ---
 
@@ -207,10 +209,10 @@ File field values from the Media Library have no `src`. Resolve the URL from `me
 const file = entry.data.video;
 const storageKey = typeof file?.meta?.storageKey === "string" ? file.meta.storageKey : undefined;
 const url = storageKey
-	? Astro.locals.emdash?.getPublicMediaUrl?.(storageKey)
-	: file?.provider === "external"
-		? file.src
-		: file?.url;
+  ? Astro.locals.emdash?.getPublicMediaUrl?.(storageKey)
+  : file?.provider === "external"
+    ? file.src
+    : file?.url;
 ---
 
 {url && <video src={url} controls preload="metadata" />}
@@ -224,7 +226,7 @@ Entries include `edit` attributes for inline editing. Spread them onto the eleme
 <h1 {...post.edit.title}>{post.data.title}</h1>
 <p {...post.edit.excerpt}>{post.data.excerpt}</p>
 <div {...post.edit.featured_image}>
-	<Image image={post.data.featured_image} />
+  <Image image={post.data.featured_image} />
 </div>
 ```
 
@@ -241,19 +243,20 @@ import { Image } from "emdash/ui";
 import Base from "../../layouts/Base.astro";
 
 const { entries: posts, cacheHint } = await getEmDashCollection("posts", {
-	orderBy: { published_at: "desc" },
-	limit: 20,
+  orderBy: { published_at: "desc" },
+  limit: 20,
 });
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 ---
+
 <Base title="Posts">
-		{posts.map(post => (
-		<article>
-			{post.data.featured_image && <Image image={post.data.featured_image} />}
-			<a href={`/posts/${post.id}`}>{post.data.title}</a>
-			{post.data.excerpt && <p>{post.data.excerpt}</p>}
-		</article>
-	))}
+  {posts.map((post) => (
+    <article>
+      {post.data.featured_image && <Image image={post.data.featured_image} />}
+      <a href={`/posts/${post.id}`}>{post.data.title}</a>
+      {post.data.excerpt && <p>{post.data.excerpt}</p>}
+    </article>
+  ))}
 </Base>
 ```
 
@@ -274,32 +277,35 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 if (!post) return Astro.rewrite("/404");
 
 const seo = getSeoMeta(post, {
-	siteTitle: "My Blog",
-	siteUrl: Astro.url.origin,
-	path: `/posts/${slug}`,
+  siteTitle: "My Blog",
+  siteUrl: Astro.url.origin,
+  path: `/posts/${slug}`,
 });
 
 const tags = post.data.terms?.tag ?? [];
 ---
+
 <Base
-	title={seo.title}
-	description={seo.description}
-	content={{ collection: "posts", id: post.data.id, slug }}
+  title={seo.title}
+  description={seo.description}
+  content={{ collection: "posts", id: post.data.id, slug }}
 >
-	<article>
-		{post.data.featured_image && (
-			<div {...post.edit.featured_image}>
-				<Image image={post.data.featured_image} />
-			</div>
-		)}
-		<h1 {...post.edit.title}>{post.data.title}</h1>
-		<PortableText value={post.data.content} />
-		{tags.length > 0 && (
-			<div>
-				{tags.map(t => <a href={`/tag/${t.slug}`}>{t.label}</a>)}
-			</div>
-		)}
-	</article>
+  <article>
+    {post.data.featured_image && (
+      <div {...post.edit.featured_image}>
+        <Image image={post.data.featured_image} />
+      </div>
+    )}
+    <h1 {...post.edit.title}>{post.data.title}</h1>
+    <PortableText value={post.data.content} />
+    {tags.length > 0 && (
+      <div>
+        {tags.map((t) => (
+          <a href={`/tag/${t.slug}`}>{t.label}</a>
+        ))}
+      </div>
+    )}
+  </article>
 </Base>
 ```
 
@@ -314,25 +320,27 @@ const { slug } = Astro.params;
 const termsResult = await getTaxonomyTermsWithCacheHint("category", { includeCounts: false });
 // Hierarchical taxonomies return a tree, so search child terms too.
 const findTerm = (terms: TaxonomyTerm[]): TaxonomyTerm | undefined =>
-	terms.find((item) => item.slug === slug) ?? terms.map((item) => findTerm(item.children)).find(Boolean);
+  terms.find((item) => item.slug === slug) ??
+  terms.map((item) => findTerm(item.children)).find(Boolean);
 const term = slug ? findTerm(termsResult.data) : undefined;
 if (!term) return Astro.rewrite("/404");
 
 const { entries: posts, cacheHint } = await getEmDashCollection("posts", {
-	where: { category: term.slug },
-	orderBy: { published_at: "desc" },
-	limit: 20,
+  where: { category: term.slug },
+  orderBy: { published_at: "desc" },
+  limit: 20,
 });
 if (Astro.cache?.enabled) {
-	Astro.cache.set(termsResult.cacheHint);
-	Astro.cache.set(cacheHint);
+  Astro.cache.set(termsResult.cacheHint);
+  Astro.cache.set(cacheHint);
 }
 ---
+
 <Base title={`${term.label} posts`}>
-	<h1>{term.label}</h1>
-	{posts.map(post => (
-		<a href={`/posts/${post.id}`}>{post.data.title}</a>
-	))}
+  <h1>{term.label}</h1>
+  {posts.map((post) => (
+    <a href={`/posts/${post.id}`}>{post.data.title}</a>
+  ))}
 </Base>
 ```
 
@@ -402,10 +410,11 @@ function escapeXml(s: string): string {
 ---
 import Base from "../layouts/Base.astro";
 ---
+
 <Base title="Not Found">
-	<h1>Page not found</h1>
-	<p>The page you're looking for doesn't exist.</p>
-	<a href="/">Go home</a>
+  <h1>Page not found</h1>
+  <p>The page you're looking for doesn't exist.</p>
+  <a href="/">Go home</a>
 </Base>
 ```
 
@@ -433,14 +442,15 @@ When a collection has no content, show a helpful empty state:
 ---
 const cursor = Astro.url.searchParams.get("cursor") ?? undefined;
 const { entries, nextCursor, cacheHint } = await getEmDashCollection("posts", {
-	limit: 10,
-	cursor,
-	orderBy: { published_at: "desc" },
+  limit: 10,
+  cursor,
+  orderBy: { published_at: "desc" },
 });
 if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 ---
-{entries.map(post => (
-	<a href={`/posts/${post.id}`}>{post.data.title}</a>
+
+{entries.map((post) => (
+  <a href={`/posts/${post.id}`}>{post.data.title}</a>
 ))}
 {nextCursor && <a href={`?cursor=${nextCursor}`}>Next page</a>}
 ```
