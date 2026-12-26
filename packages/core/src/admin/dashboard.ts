@@ -1,14 +1,16 @@
-import { blocks, elements, type BlockInteraction } from "@emdash-cms/blocks/server";
+import { blocks, elements } from "@emdash-cms/blocks/server";
+import { AdminFormSubmissionSchema } from "../../../shared/src/schemas.ts";
 import type { CoreConfig, CoreModuleId } from "../../../shared/src/index.ts";
 import { CoreConfigSchema } from "../../../shared/src/index.ts";
-import { pluginRoute, type PluginContext } from "emdash/plugin";
+import { pluginRoute } from "emdash/plugin";
+import type { PluginContext } from "emdash/plugin";
 
 import { pageviewsToday } from "../modules/analytics.js";
 import { loadCoreConfig, saveCoreConfig } from "../modules/config.js";
 import { restartRelatedBackfill } from "../modules/related-posts.js";
 import { setupGuide } from "./setup-guide.js";
 
-const MODULE_IDS = ["analytics", "related-posts"] as const satisfies readonly CoreModuleId[];
+const MODULE_IDS = ["analytics", "related-posts"] as const satisfies ReadonlyArray<CoreModuleId>;
 
 const MODULE_LABELS: Record<(typeof MODULE_IDS)[number], string> = {
   analytics: "Cookie-free pageviews",
@@ -45,10 +47,10 @@ export const adminRoute = pluginRoute({
   methods: ["POST"],
   request: { body: "json" },
   handler: async (routeCtx, ctx) => {
-    const input = routeCtx.input as BlockInteraction;
+    const input = AdminFormSubmissionSchema.safeParse(routeCtx.input).data;
     const siteOrigin = new URL(routeCtx.request.url).origin;
 
-    if (input.type === "form_submit" && input.action_id === "save-modules") {
+    if (input?.action_id === "save-modules") {
       const current = await loadCoreConfig(ctx);
       const modules = { ...current.modules };
       for (const id of MODULE_IDS) {

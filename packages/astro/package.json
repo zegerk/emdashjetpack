@@ -24,7 +24,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "astro": "^6.0.0 || ^7.0.0",
+    "astro": "^7.5.3",
     "emdash": "^1.6.0"
   }
 }

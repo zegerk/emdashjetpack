@@ -1,4 +1,5 @@
-import { pluginResponse, pluginRoute, type PluginContext } from "emdash/plugin";
+import { pluginResponse, pluginRoute } from "emdash/plugin";
+import type { PluginContext } from "emdash/plugin";
 
 import {
   generateRandomToken,
@@ -11,8 +12,12 @@ import { newsletterRedirect, subscribers, subscriptionLink } from "./subscriptio
 
 async function subscribe(input: unknown, ctx: PluginContext, requestUrl: string) {
   const parsed = NewsletterSubscribeSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid_payload" };
-  if (!ctx.email) return { ok: false, error: "email_unavailable" };
+  if (!parsed.success) {
+    return { ok: false, error: "invalid_payload" };
+  }
+  if (!ctx.email) {
+    return { ok: false, error: "email_unavailable" };
+  }
 
   const email = parsed.data.email.toLowerCase();
   const collection = subscribers(ctx);
@@ -47,7 +52,9 @@ async function subscribe(input: unknown, ctx: PluginContext, requestUrl: string)
       updatedAt: now,
     });
     const updated = await collection.compareAndSet(id, current?.revision ?? null, record);
-    if (!updated.applied) continue;
+    if (!updated.applied) {
+      continue;
+    }
 
     const site = ctx.site.name || "this site";
     await ctx.email.send({

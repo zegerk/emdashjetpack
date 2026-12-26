@@ -1,23 +1,26 @@
-import type { StorageCollection } from "emdash";
+import { validatedStorage, z } from "../../../shared/src/validated-storage.ts";
 import type { PluginContext } from "emdash/plugin";
-import { sha256Hex, type SocialConfig } from "../../../shared/src/index.ts";
+import { sha256Hex } from "../../../shared/src/index.ts";
+import type { SocialConfig } from "../../../shared/src/index.ts";
 
-export interface SocialDelivery {
-  collection: string;
-  entryId: string;
-  title: string;
-  destination: string;
-  endpointHash: string;
-  createdAt: string;
-  dueAt: number;
-  attempts: number;
-  status: "pending" | "sending" | "delivered" | "failed" | "uncertain";
-  unavailableReason?: "entry_unpublished" | "public_url_unavailable";
-  lastHttpStatus?: number;
-}
+const deliveriesSchema = z.looseObject({
+  collection: z.string(),
+  entryId: z.string(),
+  title: z.string(),
+  destination: z.string(),
+  endpointHash: z.string(),
+  createdAt: z.string(),
+  dueAt: z.number(),
+  attempts: z.number(),
+  status: z.enum(["pending", "sending", "delivered", "failed", "uncertain"]),
+  unavailableReason: z.enum(["entry_unpublished", "public_url_unavailable"]).optional(),
+  lastHttpStatus: z.number().optional(),
+});
 
-export function deliveries(ctx: PluginContext): StorageCollection<SocialDelivery> {
-  return ctx.storage.deliveries as StorageCollection<SocialDelivery>;
+export type SocialDelivery = z.infer<typeof deliveriesSchema>;
+
+export function deliveries(ctx: PluginContext) {
+  return validatedStorage(ctx.storage.deliveries, deliveriesSchema);
 }
 
 export async function enqueuePublishSyndication(
@@ -25,7 +28,9 @@ export async function enqueuePublishSyndication(
   config: SocialConfig,
   event: { collection: string; id: string; publication: unknown; title: string },
 ): Promise<void> {
-  if (!config.enabled || config.destinations.length === 0) return;
+  if (!config.enabled || config.destinations.length === 0) {
+    return;
+  }
   const createdAt = new Date().toISOString();
   for (const destination of config.destinations) {
     const id = await sha256Hex(

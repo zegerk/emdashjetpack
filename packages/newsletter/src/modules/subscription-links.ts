@@ -1,4 +1,5 @@
-import { pluginResponse, pluginRoute, type PluginContext } from "emdash/plugin";
+import { pluginResponse, pluginRoute } from "emdash/plugin";
+import type { PluginContext } from "emdash/plugin";
 
 import { SubscriberRecordSchema } from "../../../shared/src/schemas.ts";
 import { loadNewsletterConfig } from "./config.js";
@@ -9,11 +10,12 @@ type SignupResult = "signup-received" | "invalid-email" | "signup-unavailable";
 export const NEWSLETTER_FRAGMENT = "#jetpack-newsletter?";
 export const tokenPattern = /^[a-f0-9]{48}$/;
 
-type SubscriberStorage = PluginContext["storage"][string];
 export function subscribers(ctx: PluginContext) {
-  return ctx.storage.subscribers as Omit<SubscriberStorage, "getVersioned"> & {
-    getVersioned(id: string): Promise<{ value: unknown; revision: string } | null>;
-  };
+  const collection = ctx.storage.subscribers;
+  if (!collection) {
+    throw new Error("The subscribers collection is unavailable");
+  }
+  return collection;
 }
 
 export function newsletterRoutePath(ctx: PluginContext, route: string) {
@@ -78,8 +80,9 @@ export const subscriptionActionRoute = pluginRoute({
       (action.value !== "confirm" && action.value !== "unsubscribe") ||
       token?.kind !== "text" ||
       !tokenPattern.test(token.value)
-    )
+    ) {
       return respond("invalid");
+    }
 
     const confirming = action.value === "confirm";
     const field = confirming ? "confirmToken" : "unsubscribeToken";
@@ -87,16 +90,26 @@ export const subscriptionActionRoute = pluginRoute({
     const {
       items: [row],
     } = await collection.query({ where: { [field]: token.value }, limit: 1 });
-    if (!row) return respond("invalid");
+    if (!row) {
+      return respond("invalid");
+    }
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const current = await collection.getVersioned(row.id);
-      if (!current) return respond("invalid");
+      if (!current) {
+        return respond("invalid");
+      }
       const parsed = SubscriberRecordSchema.safeParse(current.value);
-      if (!parsed.success) return respond("invalid");
+      if (!parsed.success) {
+        return respond("invalid");
+      }
       const subscriber = parsed.data;
-      if (subscriber[field] !== token.value) return respond("invalid");
-      if (confirming && subscriber.status !== "pending") return respond("invalid");
+      if (subscriber[field] !== token.value) {
+        return respond("invalid");
+      }
+      if (confirming && subscriber.status !== "pending") {
+        return respond("invalid");
+      }
       if (!confirming && subscriber.status === "unsubscribed") {
         return respond("unsubscribed");
       }
@@ -107,9 +120,11 @@ export const subscriptionActionRoute = pluginRoute({
         ...record,
         status: result,
         updatedAt: now,
-        ...(confirming ? { confirmedAt: now } : {}),
+        ...(confirming ? { confirmedAt: now } : null),
       });
-      if (updated.applied) return respond(result);
+      if (updated.applied) {
+        return respond(result);
+      }
     }
     throw new Error("Subscription changed. Please try again.");
   },

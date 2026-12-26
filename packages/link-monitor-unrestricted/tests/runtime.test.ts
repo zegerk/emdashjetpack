@@ -1,6 +1,8 @@
+import { z } from "../../shared/src/validated-storage.ts";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 let host: PluginRuntimeTestHost | undefined;
 
@@ -28,11 +30,15 @@ describe("link catalog", () => {
         body: "Read more at https://example.com/docs and https://other.test/x",
       },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
 
     const entryId = created.data.item.id;
     const published = await host.actions.content.publish("posts", entryId);
-    if (!published.success) throw new Error(published.error.message);
+    if (!published.success) {
+      throw new Error(published.error.message);
+    }
 
     await host.waitForDeferredTasks();
 
@@ -101,7 +107,9 @@ describe("link catalog", () => {
       ["Second", `${firstUrl} ${secondUrl}`],
     ]) {
       const created = await host.actions.content.create("posts", { data: { title, body } });
-      if (!created.success) throw new Error(created.error.message);
+      if (!created.success) {
+        throw new Error(created.error.message);
+      }
       const { id } = created.data.item;
       entryIds.push(id);
       const result = await host.actions.content.publish("posts", id);
@@ -164,10 +172,14 @@ describe("link catalog", () => {
         body: "See https://example.com/docs and https://other.test/x",
       },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
     const entryId = created.data.item.id;
     const published = await host.actions.content.publish("posts", entryId);
-    if (!published.success) throw new Error(published.error.message);
+    if (!published.success) {
+      throw new Error(published.error.message);
+    }
     await host.waitForDeferredTasks();
 
     const tasks = await host.inspect.scheduledTasks();
@@ -184,8 +196,11 @@ describe("link catalog", () => {
       { collection: "posts", id: entryId },
       { method: "GET" },
     );
-    const links = (report as { links: Array<{ url: string; ok: boolean; statusCode: number }> })
-      .links;
+    const { links } = z
+      .object({
+        links: z.array(z.object({ url: z.string(), statusCode: z.number(), ok: z.boolean() })),
+      })
+      .parse(report);
     expect(links).toHaveLength(2);
     const byUrl = Object.fromEntries(links.map((link) => [link.url, link]));
     expect(byUrl["https://example.com/docs"]?.ok).toBe(true);
@@ -213,10 +228,14 @@ it("paginates indexed issues and refreshes a published URL across scheduled tick
       slug,
       data: { title: slug, body },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
     const { id } = created.data.item;
     const published = await runtime.actions.content.publish("posts", id);
-    if (!published.success) throw new Error(published.error.message);
+    if (!published.success) {
+      throw new Error(published.error.message);
+    }
     return id;
   };
   const entryId = await publish("all-links", urls.join(" "));
@@ -231,7 +250,9 @@ it("paginates indexed issues and refreshes a published URL across scheduled tick
     .flatMap((block) => (block.type === "actions" ? block.elements : []))
     .find((element) => element.type === "button" && element.label === "Next");
   expect(after?.type).toBe("button");
-  if (after?.type !== "button") throw new Error("Next page button missing");
+  if (after?.type !== "button") {
+    throw new Error("Next page button missing");
+  }
   const next = await runtime.admin.act("/link-monitor", "report", { value: after.value });
   expect(next.blocks.filter(({ type }) => type === "section")).toHaveLength(1);
   expect(JSON.stringify(next.blocks)).toContain(urls.at(-1));
@@ -242,7 +263,8 @@ it("paginates indexed issues and refreshes a published URL across scheduled tick
       url: `https://plugin.test/_emdash/api/plugins/emdashjetpack-link-monitor-unrestricted/${route}?collection=posts&id=${id}`,
     });
     expect(response.status).toBe(200);
-    return response.json();
+    const payload: unknown = await response.json();
+    return payload;
   };
   const clock = Date.now();
   for (const [index, status] of [200, 404, 200].entries()) {
@@ -490,7 +512,7 @@ describe("internal links and SEO checklist", () => {
     expect(interruptedRows.length).toBeGreaterThan(0);
     expect(interruptedRows.length).toBeLessThan(5);
     const previousGenerations = interruptedRows.map(
-      ({ data }) => (data as { generation: string }).generation,
+      ({ data }) => z.object({ generation: z.string() }).parse(data).generation,
     );
 
     await host.actions.plugin.deactivate();
@@ -500,7 +522,9 @@ describe("internal links and SEO checklist", () => {
     const completedRows = await incomingRows();
     expect(completedRows).toHaveLength(5);
     for (const { data } of completedRows) {
-      expect(previousGenerations).not.toContain((data as { generation: string }).generation);
+      expect(previousGenerations).not.toContain(
+        z.object({ generation: z.string() }).parse(data).generation,
+      );
     }
     const orphans = await host.admin.act("/link-monitor", "orphans");
     expect(JSON.stringify(orphans.blocks)).not.toContain(target.id);

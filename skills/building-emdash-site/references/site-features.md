@@ -47,31 +47,36 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 import { getMenu } from "emdash";
 const primaryMenu = await getMenu("primary");
 ---
+
 <nav>
-	{primaryMenu?.items.map(item => (
-		<a
-			href={item.url}
-			target={item.target}
-			rel={item.target === "_blank" ? "noopener noreferrer" : undefined}
-		>{item.label}</a>
-	))}
+  {primaryMenu?.items.map((item) => (
+    <a
+      href={item.url}
+      target={item.target}
+      rel={item.target === "_blank" ? "noopener noreferrer" : undefined}
+    >
+      {item.label}
+    </a>
+  ))}
 </nav>
 ```
 
 ### Nested menus (dropdowns)
 
 ```astro
-{primaryMenu?.items.map(item => (
-	<li>
-		<a href={item.url}>{item.label}</a>
-		{item.children.length > 0 && (
-			<ul class="submenu">
-				{item.children.map(child => (
-					<li><a href={child.url}>{child.label}</a></li>
-				))}
-			</ul>
-		)}
-	</li>
+{primaryMenu?.items.map((item) => (
+  <li>
+    <a href={item.url}>{item.label}</a>
+    {item.children.length > 0 && (
+      <ul class="submenu">
+        {item.children.map((child) => (
+          <li>
+            <a href={child.url}>{child.label}</a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </li>
 ))}
 ```
 
@@ -130,8 +135,9 @@ const newsPosts = await getEntriesByTerm("posts", "category", "news");
 ---
 const tags = post.data.terms?.tag ?? [];
 ---
-{tags.map(t => (
-	<a href={`/tag/${t.slug}`}>{t.label}</a>
+
+{tags.map((t) => (
+  <a href={`/tag/${t.slug}`}>{t.label}</a>
 ))}
 ```
 
@@ -140,8 +146,8 @@ const tags = post.data.terms?.tag ?? [];
 ```astro
 ---
 const { entries: posts } = await getEmDashCollection("posts", {
-	where: { category: term.slug },
-	orderBy: { published_at: "desc" },
+  where: { category: term.slug },
+  orderBy: { published_at: "desc" },
 });
 ---
 ```
@@ -154,8 +160,9 @@ Render a named widget area:
 ---
 import { WidgetArea } from "emdash/ui";
 ---
+
 <aside>
-	<WidgetArea name="sidebar" />
+  <WidgetArea name="sidebar" />
 </aside>
 ```
 
@@ -174,13 +181,12 @@ import { PortableText } from "emdash/ui";
 
 const sidebar = await getWidgetArea("sidebar");
 ---
-{sidebar?.widgets.map(widget => (
-	<div class="widget">
-		{widget.title && <h3>{widget.title}</h3>}
-		{widget.type === "content" && widget.content && (
-			<PortableText value={widget.content} />
-		)}
-	</div>
+
+{sidebar?.widgets.map((widget) => (
+  <div class="widget">
+    {widget.title && <h3>{widget.title}</h3>}
+    {widget.type === "content" && widget.content && <PortableText value={widget.content} />}
+  </div>
 ))}
 ```
 
@@ -192,23 +198,21 @@ const sidebar = await getWidgetArea("sidebar");
 ---
 import LiveSearch from "emdash/ui/search";
 ---
-<LiveSearch
-	placeholder="Search..."
-	collections={["posts", "pages"]}
-/>
+
+<LiveSearch placeholder="Search..." collections={["posts", "pages"]} />
 ```
 
 Customizable CSS classes:
 
 ```astro
 <LiveSearch
-	placeholder="Search..."
-	class="site-search"
-	inputClass="site-search-input"
-	resultsClass="site-search-results"
-	resultClass="site-search-result"
-	collections={["posts", "pages"]}
-	expandOnFocus={{ collapsed: "180px", expanded: "280px" }}
+  placeholder="Search..."
+  class="site-search"
+  inputClass="site-search-input"
+  resultsClass="site-search-results"
+  resultClass="site-search-result"
+  collections={["posts", "pages"]}
+  expandOnFocus={{ collapsed: "180px", expanded: "280px" }}
 />
 ```
 
@@ -249,12 +253,10 @@ import Base from "../layouts/Base.astro";
 
 const query = Astro.url.searchParams.get("q") || "";
 ---
+
 <Base title="Search">
-	<h1>Search</h1>
-	<LiveSearch
-		placeholder="Search posts..."
-		collections={["posts", "pages"]}
-	/>
+  <h1>Search</h1>
+  <LiveSearch placeholder="Search posts..." collections={["posts", "pages"]} />
 </Base>
 ```
 
@@ -343,6 +345,7 @@ Built-in comments system:
 ---
 import { Comments, CommentForm } from "emdash/ui/comments";
 ---
+
 <Comments collection="posts" contentId={post.data.id} threaded />
 <CommentForm collection="posts" contentId={post.data.id} />
 ```
@@ -355,31 +358,32 @@ Plugins can inject content into the `<head>` and `<body>` of pages. To support t
 
 ```astro
 ---
-import { EmDashHead, EmDashBodyStart, EmDashBodyEnd } from "emdash/ui";
+import { EmDashHead, EmDashBodyStart, EmDashBodyEnd } from "emdash/ui/hooks";
 import { createPublicPageContext } from "emdash/page";
 
 const pageCtx = createPublicPageContext({
-	Astro,
-	kind: content ? "content" : "custom",
-	pageType: "article",
-	title: fullTitle,
-	pageTitle: post.data.title,
-	description,
-	canonical,
-	image,
-	content: { collection: "posts", id: post.data.id, slug },
+  Astro,
+  kind: content ? "content" : "custom",
+  pageType: "article",
+  title: fullTitle,
+  pageTitle: post.data.title,
+  description,
+  canonical,
+  image,
+  content: { collection: "posts", id: post.data.id, slug },
 });
 ---
+
 <html>
-	<head>
-		<!-- your meta tags -->
-		<EmDashHead page={pageCtx} />
-	</head>
-	<body>
-		<EmDashBodyStart page={pageCtx} />
-		<!-- your content -->
-		<EmDashBodyEnd page={pageCtx} />
-	</body>
+  <head>
+    <!-- your meta tags -->
+    <EmDashHead page={pageCtx} />
+  </head>
+  <body>
+    <EmDashBodyStart page={pageCtx} />
+    <!-- your content -->
+    <EmDashBodyEnd page={pageCtx} />
+  </body>
 </html>
 ```
 
@@ -395,16 +399,14 @@ Bylines are automatically attached to every entry by the query layer:
 
 ```astro
 {/* Primary author */}
-{post.data.byline && (
-	<span>{post.data.byline.displayName}</span>
-)}
+{post.data.byline && <span>{post.data.byline.displayName}</span>}
 
 {/* All credits (includes roleLabel for co-authors, guest essays, etc.) */}
-{post.data.bylines?.map(credit => (
-	<span>
-		{credit.byline.displayName}
-		{credit.roleLabel && <em> ({credit.roleLabel})</em>}
-	</span>
+{post.data.bylines?.map((credit) => (
+  <span>
+    {credit.byline.displayName}
+    {credit.roleLabel && <em> ({credit.roleLabel})</em>}
+  </span>
 ))}
 ```
 
@@ -490,54 +492,55 @@ import { createPublicPageContext } from "emdash/page";
 import LiveSearch from "emdash/ui/search";
 
 interface Props {
-	title: string;
-	pageTitle?: string;
-	description?: string | null;
-	image?: string | null;
-	content?: { collection: string; id: string; slug?: string | null };
+  title: string;
+  pageTitle?: string;
+  description?: string | null;
+  image?: string | null;
+  content?: { collection: string; id: string; slug?: string | null };
 }
 
 const { title, pageTitle, description, image, content } = Astro.props;
 const menu = await getMenu("primary");
 
 const pageCtx = createPublicPageContext({
-	Astro,
-	kind: content ? "content" : "custom",
-	pageType: "website",
-	title,
-	pageTitle: pageTitle ?? title,
-	description,
-	image,
-	content,
+  Astro,
+  kind: content ? "content" : "custom",
+  pageType: "website",
+  title,
+  pageTitle: pageTitle ?? title,
+  description,
+  image,
+  content,
 });
 ---
+
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>{title}</title>
-		{description && <meta name="description" content={description} />}
-		<EmDashHead page={pageCtx} />
-	</head>
-	<body>
-		<EmDashBodyStart page={pageCtx} />
-		<header>
-			<nav>
-				<a href="/">My Site</a>
-				<LiveSearch placeholder="Search..." collections={["posts", "pages"]} />
-				{menu?.items.map(item => (
-					<a href={item.url}>{item.label}</a>
-				))}
-			</nav>
-		</header>
-		<main>
-			<slot />
-		</main>
-		<footer>
-			<WidgetArea name="footer" />
-		</footer>
-		<EmDashBodyEnd page={pageCtx} />
-	</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    <EmDashHead page={pageCtx} />
+  </head>
+  <body>
+    <EmDashBodyStart page={pageCtx} />
+    <header>
+      <nav>
+        <a href="/">My Site</a>
+        <LiveSearch placeholder="Search..." collections={["posts", "pages"]} />
+        {menu?.items.map((item) => (
+          <a href={item.url}>{item.label}</a>
+        ))}
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer>
+      <WidgetArea name="footer" />
+    </footer>
+    <EmDashBodyEnd page={pageCtx} />
+  </body>
 </html>
 ```

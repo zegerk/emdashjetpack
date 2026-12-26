@@ -1,8 +1,9 @@
-import type { StorageCollection } from "emdash";
+import { validatedStorage, z } from "../../shared/src/validated-storage.ts";
 import type { PluginContext } from "emdash/plugin";
 
 import { sha256Hex } from "../../shared/src/index.ts";
-import { checkOutboundUrl, type LinkCheckResult } from "./check-links.js";
+import { checkOutboundUrl } from "./check-links.js";
+import type { LinkCheckResult } from "./check-links.js";
 import { urlHostAllowed } from "./host-allowlist.js";
 import { linkStatusKey } from "./keys.js";
 import type { LinkMonitorNetworkPolicy } from "./network-policy.js";
@@ -16,26 +17,41 @@ export const REPORT_GROUPS = {
 } as const;
 export type ReportGroup = keyof typeof REPORT_GROUPS;
 
-interface LinkRow {
-  url: string;
-  entries: Entry[];
-  group: ReportGroup | 3;
-  sortKey: string;
-  dueAt: number | null;
-  result?: LinkCheckResult;
-}
-
 const HEALTHY = 3;
 const DAY_MS = 24 * 60 * 60_000;
 const CLAIM_MS = 30 * 60_000;
 
-export function indexedLinks(ctx: PluginContext): StorageCollection<LinkRow> {
-  return ctx.storage.report_links as StorageCollection<LinkRow>;
+const indexedLinksSchema = z.object({
+  url: z.string(),
+  entries: z.array(z.object({ collection: z.string(), id: z.string() })),
+  group: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  sortKey: z.string(),
+  dueAt: z.number().nullable(),
+  result: z
+    .object({
+      url: z.string(),
+      ok: z.boolean(),
+      statusCode: z.number(),
+      checkedAt: z.string(),
+      error: z.string().optional(),
+      redirectedTo: z.string().optional(),
+    })
+    .optional(),
+});
+
+type LinkRow = z.infer<typeof indexedLinksSchema>;
+
+export function indexedLinks(ctx: PluginContext) {
+  return validatedStorage(ctx.storage.report_links, indexedLinksSchema);
 }
 
 function classify(result?: LinkCheckResult): LinkRow["group"] {
-  if (result?.error === "host_not_allowed") return 2;
-  if (result?.ok) return result.redirectedTo ? 4 : HEALTHY;
+  if (result?.error === "host_not_allowed") {
+    return 2;
+  }
+  if (result?.ok) {
+    return result.redirectedTo ? 4 : HEALTHY;
+  }
   return result?.statusCode ? 0 : 1;
 }
 
@@ -60,14 +76,20 @@ export async function updateLinkReference(
   const allowed = policy.mode === "unrestricted" || urlHostAllowed(url, policy.allowedHosts);
   for (let attempt = 0; attempt < 12; attempt++) {
     const current = await links.getVersioned(id);
-    if (!current && !present) return;
+    if (!current && !present) {
+      return;
+    }
 
     const entries = (current?.value.entries ?? []).filter(
       (ref) => ref.collection !== entry.collection || ref.id !== entry.id,
     );
-    if (present) entries.push(entry);
+    if (present) {
+      entries.push(entry);
+    }
     if (entries.length === 0 && current) {
-      if ((await links.compareAndDelete(id, current.revision)).applied) return;
+      if ((await links.compareAndDelete(id, current.revision)).applied) {
+        return;
+      }
       continue;
     }
 
@@ -83,9 +105,11 @@ export async function updateLinkReference(
       entries,
       group: classify(result),
       dueAt: allowed ? (current?.value.dueAt ?? 0) : null,
-      ...(result ? { result } : {}),
+      ...(result ? { result } : null),
     });
-    if ((await links.compareAndSet(id, current?.revision ?? null, updated)).applied) return;
+    if ((await links.compareAndSet(id, current?.revision ?? null, updated)).applied) {
+      return;
+    }
   }
   throw new Error("Link reference changed. Retry indexing the entry.");
 }
@@ -105,12 +129,16 @@ export async function drainDueChecks(
   for (const { id } of items) {
     const current = await links.getVersioned(id);
     const dueAt = current?.value.dueAt;
-    if (!current || dueAt == null || dueAt > clock) continue;
+    if (!current || dueAt === null || dueAt === undefined || dueAt > clock) {
+      continue;
+    }
     const claim = await links.compareAndSet(id, current.revision, {
       ...current.value,
       dueAt: clock + CLAIM_MS,
     });
-    if (!claim.applied) continue;
+    if (!claim.applied) {
+      continue;
+    }
     const result = await checkOutboundUrl(
       ctx,
       current.value.url,
@@ -119,7 +147,9 @@ export async function drainDueChecks(
     );
     for (let attempt = 0; attempt < 12; attempt++) {
       const latest = await links.getVersioned(id);
-      if (!latest || latest.value.dueAt !== clock + CLAIM_MS) break;
+      if (!latest || latest.value.dueAt !== clock + CLAIM_MS) {
+        break;
+      }
       const saved = await links.compareAndSet(
         id,
         latest.revision,
@@ -130,7 +160,9 @@ export async function drainDueChecks(
           dueAt: clock + DAY_MS,
         }),
       );
-      if (saved.applied) break;
+      if (saved.applied) {
+        break;
+      }
     }
     processed += 1;
   }

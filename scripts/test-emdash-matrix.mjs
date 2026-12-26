@@ -35,7 +35,9 @@ const profiles = manifest.profiles.filter(
   ({ id, emdash }) =>
     !filter || filter === id || emdash === filter || emdash.startsWith(`${filter}.`),
 );
-if (!profiles.length) throw new Error(`No compatibility profile matches "${filter ?? ""}"`);
+if (!profiles.length) {
+  throw new Error(`No compatibility profile matches "${filter ?? ""}"`);
+}
 
 function snapshotWorkingFiles(destination) {
   const files = execFileSync(
@@ -59,7 +61,9 @@ function snapshotWorkingFiles(destination) {
   );
   for (const path of new Set(files.split("\0").filter(Boolean))) {
     const source = join(root, path);
-    if (!existsSync(source)) continue;
+    if (!existsSync(source)) {
+      continue;
+    }
     const target = join(destination, path);
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(source, target);

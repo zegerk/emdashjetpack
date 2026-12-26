@@ -14,9 +14,13 @@ export function extractContentLinks(
     if (typeof node === "string") {
       for (const [url] of node.matchAll(ABSOLUTE_URL)) {
         const candidate = url.replace(/[),.;]+$/, "");
-        if (!URL.canParse(candidate)) continue;
+        if (!URL.canParse(candidate)) {
+          continue;
+        }
         const parsed = new URL(candidate);
-        if (!parsed.username && !parsed.password) urls.add(candidate);
+        if (!parsed.username && !parsed.password) {
+          urls.add(candidate);
+        }
       }
     } else if (Array.isArray(node)) {
       node.forEach(visit);
@@ -28,17 +32,27 @@ export function extractContentLinks(
         }
 
         const href = field.trim();
-        if (!href || href.startsWith("#")) continue;
+        if (!href || href.startsWith("#")) {
+          continue;
+        }
         if (!allowPageRelative && !href.startsWith("/") && !URL.canParse(href)) {
           hasUnresolvedPageLinks = true;
           continue;
         }
-        if (!URL.canParse(href, publicUrl ?? undefined)) continue;
+        if (!URL.canParse(href, publicUrl ?? undefined)) {
+          continue;
+        }
         const url = new URL(href, publicUrl ?? undefined);
-        if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password)
+        if (
+          (url.protocol !== "http:" && url.protocol !== "https:") ||
+          url.username ||
+          url.password
+        ) {
           continue;
-        if (url.hash && publicUrl && linkDestination(url.href) === linkDestination(publicUrl))
+        }
+        if (url.hash && publicUrl && linkDestination(url.href) === linkDestination(publicUrl)) {
           continue;
+        }
         url.hash = "";
         const absolute = /^(https?):\/\//i.test(href) && !href.includes("#");
         const destination = absolute ? href : url.href;
@@ -54,7 +68,9 @@ export function extractContentLinks(
 
 /** Match links to public entries independently of tracking queries, fragments and trailing slashes. */
 export function linkDestination(href: string): string | undefined {
-  if (!URL.canParse(href)) return;
+  if (!URL.canParse(href)) {
+    return;
+  }
   const url = new URL(href);
   return url.origin + (url.pathname.replace(/\/+$/, "") || "/");
 }

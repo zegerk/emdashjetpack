@@ -1,7 +1,7 @@
-import {
-  DashcommercePublicSubscriptionSchema,
-  type DashcommercePublicSubscription,
-  type MembershipsConfig,
+import { DashcommercePublicSubscriptionSchema } from "../../../shared/src/index.ts";
+import type {
+  DashcommercePublicSubscription,
+  MembershipsConfig,
 } from "../../../shared/src/index.ts";
 import type { PluginContext } from "emdash/plugin";
 
@@ -20,7 +20,9 @@ export async function fetchDashcommerceSubscription(
   | { ok: true; subscription: DashcommercePublicSubscription }
   | { ok: false; error: string; status?: number }
 > {
-  if (!ctx.http) return { ok: false, error: "network_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "network_unavailable" };
+  }
   const pluginId = config.dashcommerce.pluginId;
   let response: Response;
   try {

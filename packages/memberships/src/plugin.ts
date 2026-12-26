@@ -13,12 +13,16 @@ import { readMemberSession } from "./modules/session.js";
 
 async function verifySubscriptionToken(requestUrl: string, ctx: PluginContext, input: unknown) {
   const parsed = MembershipVerifySchema.safeParse(input);
-  if (!parsed.success) return { ok: false as const, error: "invalid_token" };
+  if (!parsed.success) {
+    return { ok: false as const, error: "invalid_token" };
+  }
   const config = await loadMembershipsConfig(ctx);
 
   const siteOrigin = new URL(ctx.site.url || requestUrl).origin;
   const state = await fetchDashcommerceSubscription(ctx, siteOrigin, parsed.data.token, config);
-  if (!state.ok) return { ok: false as const, error: state.error, status: state.status };
+  if (!state.ok) {
+    return { ok: false as const, error: state.error, status: state.status };
+  }
 
   const active = subscriptionIsActive(state.subscription, config);
   return {
@@ -55,7 +59,9 @@ const plugin: SandboxedPlugin = {
         const sessionToken =
           new URL(routeCtx.request.url).searchParams.get("sessionToken") ?? undefined;
         const state = await readMemberSession(ctx, sessionToken);
-        if (!state.ok) return state;
+        if (!state.ok) {
+          return state;
+        }
         if (!state.active) {
           return { ok: true, active: false, reason: state.reason };
         }
@@ -75,7 +81,9 @@ const plugin: SandboxedPlugin = {
       handler: async (routeCtx, ctx) => {
         const config = await loadMembershipsConfig(ctx);
         const parsed = MembershipVerifySchema.safeParse(routeCtx.input);
-        if (!parsed.success) return { ok: false, error: "invalid_token" };
+        if (!parsed.success) {
+          return { ok: false, error: "invalid_token" };
+        }
 
         const siteOrigin = new URL(ctx.site.url || routeCtx.request.url).origin;
         const state = await fetchDashcommerceSubscription(
@@ -84,7 +92,9 @@ const plugin: SandboxedPlugin = {
           parsed.data.token,
           config,
         );
-        if (!state.ok) return { ok: false, error: state.error, status: state.status };
+        if (!state.ok) {
+          return { ok: false, error: state.error, status: state.status };
+        }
         if (!subscriptionIsActive(state.subscription, config)) {
           return { ok: false, error: "subscription_inactive" };
         }

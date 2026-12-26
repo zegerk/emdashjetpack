@@ -19,7 +19,9 @@ try {
 }
 const responseHeaders = { Location: redirect, "Cache-Control": "private, no-store" };
 
-if (!token) return new Response(null, { status: 303, headers: responseHeaders });
+if (!token) {
+  return new Response(null, { status: 303, headers: responseHeaders });
+}
 
 const sessionUrl = new URL(
   `${jetpackPluginBasePath(JETPACK_MEMBERSHIPS_PLUGIN_ID)}/session`,
@@ -38,14 +40,31 @@ try {
     body: JSON.stringify({ token }),
   });
   if (response.ok) {
-    const body = (await response.json()) as {
-      success?: boolean;
-      data?: { ok?: boolean; sessionToken?: string; expiresAt?: string };
-    };
-    const expiry = Date.parse(body.data?.expiresAt ?? "");
-    const maxAge = Math.floor((expiry - Date.now()) / 1000);
-    if (body.success && body.data?.ok && body.data.sessionToken && maxAge > 0) {
-      Astro.cookies.set(SESSION_COOKIE, body.data.sessionToken, {
+    const body: unknown = await response.json();
+    const data =
+      body &&
+      typeof body === "object" &&
+      "success" in body &&
+      body.success === true &&
+      "data" in body
+        ? body.data
+        : undefined;
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("ok" in data) ||
+      data.ok !== true ||
+      !("sessionToken" in data) ||
+      typeof data.sessionToken !== "string" ||
+      !data.sessionToken ||
+      !("expiresAt" in data) ||
+      typeof data.expiresAt !== "string"
+    ) {
+      return new Response(null, { status: 303, headers: responseHeaders });
+    }
+    const maxAge = Math.floor((Date.parse(data.expiresAt) - Date.now()) / 1000);
+    if (maxAge > 0) {
+      Astro.cookies.set(SESSION_COOKIE, data.sessionToken, {
         path: "/",
         httpOnly: true,
         secure: Astro.url.protocol === "https:",

@@ -38,7 +38,7 @@
     "registry:publish": "emdash-plugin publish"
   },
   "devDependencies": {
-    "@emdash-cms/blocks": "1.7.0"
+    "@emdash-cms/blocks": "1.8.0"
   },
   "peerDependencies": {
     "emdash": "^1.6.0"

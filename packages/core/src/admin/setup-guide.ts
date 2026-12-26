@@ -92,7 +92,9 @@ export function setupGuide(siteOrigin: string) {
           }),
         },
       );
-      if (!npmGuide) return [addOn];
+      if (!npmGuide) {
+        return [addOn];
+      }
       return [
         addOn,
         blocks.actions([

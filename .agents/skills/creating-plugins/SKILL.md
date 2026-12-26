@@ -1,61 +1,135 @@
 ---
 name: creating-plugins
-description: Build, test, and publish this sandboxed EmDash plugin. Use for changes to emdash-plugin.jsonc, src/plugin.ts, hooks, routes, capabilities, storage, Block Kit admin UI, bundling, or releases.
+description: Create EmDash CMS plugins with sandboxed hooks, routes, storage, content and media APIs, MCP tools, and declarative admin UI, or native React and Astro extensions. Use when scaffolding or implementing an EmDash plugin.
 ---
 
 # Creating EmDash plugins
 
-Read `emdash-plugin.jsonc` and `src/plugin.ts` before editing. The manifest is the identity and trust contract; the source contains runtime hooks and routes.
+Build against the API that reaches the intended execution mode. Source types and production-boundary tests take precedence over examples in this skill when they disagree.
 
-## Runtime rules
+## Choose a format
 
-- Assign the runtime definition to a `SandboxedPlugin`-typed constant and export it as default from `src/plugin.ts`.
-- Use Web APIs. Do not import Node.js built-ins into plugin runtime code.
-- Declare every runtime API in `capabilities` and every network destination in `allowedHosts`.
-- Keep media authority narrow: `media:read` exposes safe ready-media metadata and an authenticated ID-based asset URL, `media:bytes:read` exposes bounded bytes and content hashes through `ctx.media.readBytes()`, and `media:metadata:write` changes only alt text, captions, and focal points through `ctx.media.updateMetadata()`. These declarations do not imply one another. Byte reads default to 10 MiB, cannot request more than 16 MiB, and are checked while the host consumes the storage stream.
-- Treat `comments:read` as personal-data access. It exposes author email, body, pseudonymous IP hash, user agent, and moderation metadata. Use `comments:moderate` for expected-status moderation; it implies read.
-- Use `redirects:read` for paginated redirect inspection. Add `redirects:write` only when the plugin must change visitor destinations, and pass redirect `_rev` values back unchanged for updates and deletes.
-- Use `schema:read` for `ctx.schema.listCollections()` and `getCollection()`.
-- Use `bylines:read` for public byline profiles and entry credits. `ctx.bylines.getEntriesBylines()` resolves up to 100 entries of one collection per call.
-- Use `content:read` for content identity fields, translations, and published public URLs. Public URL resolution never returns previews. Revision history requires the separate `content:revisions:read` capability and excludes revision author identity.
-- Create a translation with `ctx.content.create(collection, data, { locale, translationOf })`. The source must be an active row in the same collection. EmDash preserves its non-translatable fields, byline credits, taxonomy assignments, validation, and save hooks, and permits one active row per locale in the group.
-- With `taxonomies:write`, pass a taxonomy name and term fields to `createTerm()`. The method rejects `parentId` for a non-hierarchical taxonomy instead of ignoring it. Pass term IDs to `addEntryTerms()` and `removeEntryTerms()`; assignment methods apply deltas and do not replace existing terms.
-- Use `hooks.content-policy:register` for `content:beforePublish`, `content:beforeSchedule`, or `content:beforeUnpublish`. Return `{ cancel: true, reason }` to reject the action; this capability does not grant content reads, writes, or publication actions.
-- Use `content:publish` for revision-fenced publish, unpublish, schedule, and unschedule actions. Use `content:restore` separately for trashed reads and restore. Pass the latest `_rev` to every mutation.
-- Use `ctx.storage` for queryable records, `ctx.settings` for user configuration, and `ctx.kv` for internal key-value state.
-- Declare credentials as `secret` fields in `admin.settingsSchema`. The host encrypts them with `EMDASH_ENCRYPTION_KEY`; keep that key with operational backups.
-- Use Block Kit for sandboxed admin UI. Do not ship browser React components.
-- Use structured Block Kit links for navigation. Read `routeCtx.ui` for the host-attested admin locale and direction; external images require HTTPS plus a hostname in `allowedHosts` or `network:request:unrestricted`.
-- Declare saved-entry panels and actions under `admin.editorPanels` and `admin.editorActions`. Point each declaration at a private route. The host reloads and authorizes the saved entry before attaching identity to `routeCtx.ui`. Ordinary panel load never includes draft data. Use `admin.editor-draft:read` or `admin.editor-draft:patch` with extension-level collection and field selectors for explicit draft interactions; patch does not imply read, accepted patches are previewed, and the host never saves them automatically. Read saved field data through capability-gated `ctx.content`.
-- Treat public routes as internet-facing and validate their inputs.
-- Routes without declarations use the legacy method-agnostic JSON/query envelope. Declare `methods` for host-enforced 405 responses.
-- Declare `request.body` as `none`, `json`, `text`, `bytes`, or `form-data` for bounded buffered parsing. The default is 1 MiB and the author maximum is 8 MiB. Use `pluginRoute()` for input inference.
-- Only safe names declared in `request.headers` cross the sandbox boundary. Credentials, cookies, Cloudflare Access, and CSRF headers never do.
-- A route with `response: "raw"` must return `pluginResponse()` from `emdash/plugin` with text or bytes. Raw responses are buffered to 8 MiB; the host keeps only documented representation/download/redirect headers, applies route caching and browser security policy, and rejects active browser content types. Raw routes cannot back MCP tools.
-- Treat `ctx.http.fetch()` responses as buffered. Request and response bodies are each limited to 8 MiB of decoded bytes, with binary bytes preserved across both sandbox runners.
+| Format    | Runtime source                                      | Admin UI                                                  | Distribution                 |
+| --------- | --------------------------------------------------- | --------------------------------------------------------- | ---------------------------- |
+| Sandboxed | `src/plugin.ts` default-exports a `SandboxedPlugin` | Block Kit pages, widgets, saved-entry panels, and actions | Plugin CLI and registry      |
+| Native    | `definePlugin()` / `createPlugin()`                 | React, Block Kit, and Astro components                    | Trusted site dependency only |
 
-## Validation
+Use a sandboxed plugin unless the feature needs host-process access, React admin code, Astro rendering components, raw page fragments, or custom Portable Text block definitions. Native plugins run with the site's authority and cannot be installed from the registry.
 
-Use the package scripts in this repository. The default test script builds the plugin and runs it through Worker Loader, EmDash's production sandbox wrapper, and the host bridge.
+## Scaffold a sandboxed plugin
 
-Use `createPluginTestHost()` for direct transport tests of hooks, routes, capability enforcement, KV, and declared storage. Use `createPluginRuntimeTestHost()` when a test must trigger real content, plugin activation, media, comment, scheduler, restart, authorization, CSRF, cache behavior, or Block Kit response validation. Its `admin` helpers cover pages, widgets, saved-entry panels, confirmed editor actions, forms, host-attested locale context, and editor draft capture and patch validation. Runtime fixtures do not fire hooks; runtime actions call production boundaries; inspectors read observable state.
+```sh
+pnpm dlx @emdash-cms/plugin-cli init my-plugin
+cd my-plugin
+pnpm install
+pnpm run test
+```
 
-For generated secret settings, call `actions.plugin.updateSettings()` and verify `inspect.settings.raw()` contains an envelope without the plaintext.
+The manifest is the identity and trust contract. Runtime hooks and routes live in `src/plugin.ts`; the CLI generates descriptors, manifests, and bundles. Do not create a separate descriptor factory or `sandbox-entry.ts`.
 
-For redirect capability tests, use `host.fixtures.redirect()` to establish redirect state and `host.inspect.redirects()` to assert persisted rules. Invoke the plugin through `host.actions.routes.request()` when the test must cover the authorized host route and sandbox bridge.
+```typescript title="src/plugin.ts"
+import type { SandboxedPlugin } from "emdash/plugin";
 
-For declared route-body tests, pass text, bytes, URL-encoded data, or `FormData` as `rawBody` to `host.actions.routes.request()`. Use `body` for the legacy JSON path.
+const plugin: SandboxedPlugin = {
+  hooks: {
+    "content:afterSave": async (event, ctx) => {
+      ctx.log.info("Content saved", { id: event.content.id });
+    },
+  },
+};
 
-For outbound HTTP tests, queue one response per call with `await host.http.respond(url, response)` and inspect the decoded request through `host.http.requests()`. The plugin call still crosses Worker Loader and the production bridge.
+export default plugin;
+```
 
-Dispose either host after each test so its bindings reset. Keep Node/workerd parity opt-in unless the plugin depends on runner-sensitive behavior.
+Import authoring types from `emdash/plugin` with `import type`. The CLI bundles value imports such as `pluginRoute()` and `pluginResponse()` from `emdash/plugin` and `portableTextToMarkdown()` from `emdash/client`. Sandboxed runtime code can use Web APIs but not Node.js built-ins.
 
-Read generated settings with `ctx.settings.get("<key>")`. Existing `ctx.kv.get("settings:<key>")` reads remain compatible throughout EmDash 1.x, but new code should use `ctx.settings`.
+## Declare access
 
-Before handing off a change, run validation, typecheck, tests, and build. A release also requires a version bump in `package.json` when runtime behavior or the trust contract changes.
+Declare every host API in `emdash-plugin.jsonc`. Adding authority, exposing a route publicly, or adding MCP tools requires renewed administrator approval.
 
-## Publishing
+| Capability                       | Grants                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| `schema:read`                    | Public collection and field definitions                                    |
+| `admin.editor-draft:read`        | Selected unsaved field values after an explicit editor interaction         |
+| `admin.editor-draft:patch`       | Host-validated unsaved field changes proposed for editor review            |
+| `content:read`                   | Content identity, translations, and published public URLs                  |
+| `content:revisions:read`         | Retained revision data; implies content read                               |
+| `content:write`                  | Create, update, delete, and translation creation; implies read             |
+| `content:publish`                | Revision-fenced publish, unpublish, schedule, and unschedule; implies read |
+| `content:restore`                | Revision-fenced reads and restoration of trashed content                   |
+| `hooks.content-policy:register`  | Pre-publish, pre-schedule, and pre-unpublish policy hooks                  |
+| `taxonomies:read`                | Taxonomy definitions, terms, and entry assignments                         |
+| `taxonomies:write`               | Term creation and assignment deltas; implies read                          |
+| `bylines:read`                   | Public byline profiles and single or batched entry credits                 |
+| `redirects:read`                 | Versioned redirect inspection                                              |
+| `redirects:write`                | Versioned redirect creation, update, and deletion; implies read            |
+| `comments:read`                  | Stored non-trashed comments and their personal data                        |
+| `comments:moderate`              | Expected-status moderation; implies read                                   |
+| `media:read`                     | Ready-media metadata and authenticated asset URLs                          |
+| `media:bytes:read`               | Bounded media bytes and content hashes                                     |
+| `media:metadata:write`           | Alt text, caption, and focal-point updates                                 |
+| `media:write`                    | Upload and delete; implies media read                                      |
+| `network:request`                | `ctx.http.fetch()` restricted to `allowedHosts`                            |
+| `network:request:unrestricted`   | `ctx.http.fetch()` without a host list                                     |
+| `users:read`                     | User directory lookup; also required by comment hooks                      |
+| `email:send`                     | Email delivery when a transport is configured                              |
+| `hooks.email-transport:register` | Exclusive `email:deliver` hook                                             |
+| `hooks.email-events:register`    | Email before/after hooks                                                   |
+| `hooks.page-fragments:register`  | Trusted-only page fragments; excluded from sandbox registration            |
 
-Use the local publish script for a release started from this computer. CLI output identifies registry packages as `@<publisher-handle>/<slug>` and prints an `emdash-plugin info <handle> <slug> --version <version> --watch` command for listing checks. Use the release-setup script for GitHub Actions. Setup detects a root Changesets configuration and offers to follow packages released by Changesets; otherwise it uses package tags. Connect the generated reusable workflow to the existing Changesets publish job by passing its published-package output. Changesets Action v1 names the step output `publishedPackages`; v2 names it `published-packages`. Expose it as a `published-packages` job output and pass it to the generated workflow from a dependent job when Changesets reports `published == 'true'`. The first automated release connects the repository workflow; later packages reuse it only when their signed profiles name the same repository.
+Settings, KV, declared storage, logging, and cron scheduling are plugin-scoped and need no capability. Use `ctx.settings` for user configuration, `ctx.kv` for internal key-value state, and declared `ctx.storage.<collection>` for queryable records.
 
-For complete EmDash patterns and API details, use https://docs.emdashcms.com/plugins/creating-plugins/.
+Read the focused reference for the API being used:
+
+- [Content, schema, translations, and publication](./references/content.md)
+- [Taxonomies and redirects](./references/taxonomies-and-redirects.md)
+- [Comments](./references/comments.md)
+- [Media](./references/media.md)
+- [Storage, KV, and encrypted settings](./references/storage.md)
+
+## Routes, HTTP, and MCP
+
+Routes are private by default and require authentication, their declared RBAC permission, token scope or CSRF as appropriate. Public routes are internet-facing and require explicit install consent.
+
+Undeclared routes keep the legacy JSON/query envelope. Declare methods and body modes for host-enforced parsing. Use `pluginResponse()` only on a route that declares a raw response. Outbound `ctx.http.fetch()` responses and declared route bodies are buffered and bounded.
+
+MCP tools reference private JSON routes with explicit permissions and Zod input schemas. Mark difficult-to-reverse operations `destructive: true`. Read [API routes and MCP tools](./references/api-routes.md).
+
+## Hooks
+
+Sandboxed hooks enter the same priority, dependency, timeout, error-policy, enablement, exclusive-provider, and capability pipeline as trusted hooks. Publication policy hooks identify action origin and actor without granting publication authority. Comment moderation invoked through `ctx.comments` reports plugin origin and runs the normal after-hook once. Read [Hooks](./references/hooks.md).
+
+## Declarative admin UI
+
+Sandboxed pages and widgets return validated Block Kit. Structured links use host-resolved targets; `routeCtx.ui` carries host-attested locale, direction, and surface. External images require matching network authority.
+
+Saved-entry panels and actions point to private routes. Ordinary panel load receives only host-reloaded saved identity and version. Add `admin.editor-draft:read` or `admin.editor-draft:patch` plus extension-level collection and field selectors when an explicit interaction must receive selected unsaved fields or propose an atomic whole-field patch. Patch does not imply read. The host previews accepted patches, marks the form dirty, and never saves them automatically. Read saved content through capability-gated `ctx.content`.
+
+Declarative field widgets currently compose supported Block Kit elements into a JSON value. Custom Portable Text blocks and Astro render components remain native-only. Read [Admin UI](./references/admin-ui.md), [Block Kit](./references/block-kit.md), and [Portable Text blocks](./references/portable-text-blocks.md).
+
+## Runner parity
+
+Cloudflare Worker Loader and Node/workerd execute the same bundle behind a plugin-scoped bridge. Both return buffered WHATWG responses from `ctx.http.fetch()` with binary bytes preserved and decoded request/response bodies limited to 8 MiB. Write against exported types, not extra methods found in one wrapper.
+
+Read [Sandbox boundaries](./references/sandbox-boundaries.md) before designing around an API not listed here.
+
+## Test the production boundary
+
+Use `createPluginTestHost()` for fast hook, route, manifest, capability, KV, settings, and storage transport tests. Use `createPluginRuntimeTestHost()` when the test must exercise real content actions, plugin activation, media, comments, redirects, scheduling, restart, authorization, CSRF, caching, Block Kit validation, or saved-entry extensions.
+
+Runtime fixtures establish state without firing hooks. Runtime actions call production boundaries; inspectors read observable state. Queue outbound HTTP responses with `host.http.respond()` and inspect requests with `host.http.requests()`. Dispose every host after use. Add Node/workerd parity only for runner-sensitive behavior.
+
+## References
+
+- [Content, schema, translations, and publication](./references/content.md)
+- [Taxonomies and redirects](./references/taxonomies-and-redirects.md)
+- [Comments](./references/comments.md)
+- [Media](./references/media.md)
+- [Hooks](./references/hooks.md)
+- [Storage, KV, and encrypted settings](./references/storage.md)
+- [Admin UI and field widgets](./references/admin-ui.md)
+- [API routes and MCP tools](./references/api-routes.md)
+- [Block Kit](./references/block-kit.md)
+- [Portable Text blocks](./references/portable-text-blocks.md)
+- [Sandbox boundaries](./references/sandbox-boundaries.md)
+- [Publishing](./references/publishing.md)

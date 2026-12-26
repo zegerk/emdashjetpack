@@ -1,9 +1,34 @@
+import { z } from "../../../shared/src/validated-storage.ts";
 import type { PluginContext } from "emdash/plugin";
-import {
-  DEFAULT_OPENAI_TRANSLATION_MODEL,
-  type AiConfig,
-  type AiTranslationProvider,
-} from "../../../shared/src/index.ts";
+import { DEFAULT_OPENAI_TRANSLATION_MODEL } from "../../../shared/src/index.ts";
+import type { AiConfig, AiTranslationProvider } from "../../../shared/src/index.ts";
+
+const openAiResponse = z.object({
+  choices: z
+    .array(z.object({ message: z.object({ content: z.string().optional() }).optional() }))
+    .optional(),
+});
+const anthropicResponse = z.object({
+  content: z
+    .array(z.object({ type: z.string().optional(), text: z.string().optional() }))
+    .optional(),
+});
+const geminiResponse = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z
+          .object({ parts: z.array(z.object({ text: z.string().optional() })).optional() })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+const workersAiResponse = z.object({
+  result: z
+    .object({ response: z.string().optional(), translated_text: z.string().optional() })
+    .optional(),
+});
 
 interface TranslateFieldsInput {
   collection: string;
@@ -23,23 +48,33 @@ export async function createTranslatedDraft(
   { ok: true; entryId: string; locale: string } | { ok: false; error: string; message?: string }
 > {
   const { content } = ctx;
-  if (!content?.create) return { ok: false, error: "content_unavailable" };
+  if (!content?.create) {
+    return { ok: false, error: "content_unavailable" };
+  }
   const resolved = await resolveProviderCredentials(ctx, config);
-  if (!resolved.ok) return resolved;
+  if (!resolved.ok) {
+    return resolved;
+  }
   const creds = resolved.creds;
 
   const translatedTitle = await translateText(ctx, creds, input.title, input.targetLocale);
-  if (!translatedTitle.ok) return translatedTitle;
+  if (!translatedTitle.ok) {
+    return translatedTitle;
+  }
 
   let translatedExcerpt: string | undefined;
   if (input.excerpt) {
     const excerptResult = await translateText(ctx, creds, input.excerpt, input.targetLocale);
-    if (!excerptResult.ok) return excerptResult;
+    if (!excerptResult.ok) {
+      return excerptResult;
+    }
     translatedExcerpt = excerptResult.text;
   }
 
-  const write: Record<string, unknown> = { title: translatedTitle.text };
-  if (translatedExcerpt !== undefined) write.excerpt = translatedExcerpt;
+  const write: { title: string; excerpt?: string } = { title: translatedTitle.text };
+  if (translatedExcerpt !== undefined) {
+    write.excerpt = translatedExcerpt;
+  }
 
   const created = await content.create(input.collection, write, {
     locale: input.targetLocale,
@@ -74,25 +109,33 @@ async function resolveProviderCredentials(
 
   if (provider === "openai") {
     const apiKey = await readSecret(ctx, "openaiApiKey");
-    if (!apiKey) return missingKey("openaiApiKey", "OpenAI");
+    if (!apiKey) {
+      return missingKey("openaiApiKey", "OpenAI");
+    }
     return { ok: true, creds: { kind: "openai", apiKey } };
   }
 
   if (provider === "anthropic") {
     const apiKey = await readSecret(ctx, "anthropicApiKey");
-    if (!apiKey) return missingKey("anthropicApiKey", "Anthropic");
+    if (!apiKey) {
+      return missingKey("anthropicApiKey", "Anthropic");
+    }
     return { ok: true, creds: { kind: "anthropic", apiKey } };
   }
 
   if (provider === "google") {
     const apiKey = await readSecret(ctx, "googleApiKey");
-    if (!apiKey) return missingKey("googleApiKey", "Google AI");
+    if (!apiKey) {
+      return missingKey("googleApiKey", "Google AI");
+    }
     return { ok: true, creds: { kind: "google", apiKey, model: config.googleModel } };
   }
 
   if (provider === "cloudflare_workers_ai") {
     const apiToken = await readSecret(ctx, "cloudflareApiToken");
-    if (!apiToken) return missingKey("cloudflareApiToken", "Cloudflare");
+    if (!apiToken) {
+      return missingKey("cloudflareApiToken", "Cloudflare");
+    }
     const accountId = config.cloudflareAccountId.trim();
     if (!accountId) {
       return {
@@ -114,7 +157,9 @@ async function resolveProviderCredentials(
 
   if (provider === "cloudflare_ai_gateway") {
     const apiToken = await readSecret(ctx, "cloudflareApiToken");
-    if (!apiToken) return missingKey("cloudflareApiToken", "Cloudflare");
+    if (!apiToken) {
+      return missingKey("cloudflareApiToken", "Cloudflare");
+    }
     const accountId = config.cloudflareAccountId.trim();
     const gatewayId = config.cloudflareAiGatewayId.trim();
     if (!accountId || !gatewayId) {
@@ -128,11 +173,15 @@ async function resolveProviderCredentials(
     let upstreamApiKey: string | undefined;
     if (upstream === "openai") {
       upstreamApiKey = await readSecret(ctx, "openaiApiKey");
-      if (!upstreamApiKey) return missingKey("openaiApiKey", "OpenAI (AI Gateway upstream)");
+      if (!upstreamApiKey) {
+        return missingKey("openaiApiKey", "OpenAI (AI Gateway upstream)");
+      }
     }
     if (upstream === "google-ai-studio") {
       upstreamApiKey = await readSecret(ctx, "googleApiKey");
-      if (!upstreamApiKey) return missingKey("googleApiKey", "Google AI (AI Gateway upstream)");
+      if (!upstreamApiKey) {
+        return missingKey("googleApiKey", "Google AI (AI Gateway upstream)");
+      }
     }
     return {
       ok: true,
@@ -143,7 +192,7 @@ async function resolveProviderCredentials(
         gatewayId,
         upstream,
         model: config.cloudflareAiGatewayModel,
-        ...(upstreamApiKey ? { upstreamApiKey } : {}),
+        ...(upstreamApiKey ? { upstreamApiKey } : null),
       },
     };
   }
@@ -170,7 +219,9 @@ async function translateText(
   text: string,
   targetLocale: string,
 ): Promise<TranslateResult> {
-  if (!text.trim()) return { ok: true, text: text.trim() };
+  if (!text.trim()) {
+    return { ok: true, text: text.trim() };
+  }
   const prompt = translationPrompt(text, targetLocale);
 
   try {
@@ -206,7 +257,9 @@ async function translateWithOpenAi(
   apiKey: string,
   prompt: string,
 ): Promise<TranslateResult> {
-  if (!ctx.http) return { ok: false, error: "http_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "http_unavailable" };
+  }
   const response = await ctx.http.fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     redirect: "error",
@@ -235,11 +288,11 @@ async function translateWithOpenAi(
     };
   }
 
-  const body = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const translated = body.choices?.[0]?.message?.content?.trim();
-  if (!translated) return { ok: false, error: "empty_translation" };
+  const body = openAiResponse.safeParse(await response.json()).data;
+  const translated = body?.choices?.[0]?.message?.content?.trim();
+  if (!translated) {
+    return { ok: false, error: "empty_translation" };
+  }
   return { ok: true, text: translated };
 }
 
@@ -248,7 +301,9 @@ async function translateWithAnthropic(
   apiKey: string,
   prompt: string,
 ): Promise<TranslateResult> {
-  if (!ctx.http) return { ok: false, error: "http_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "http_unavailable" };
+  }
   const response = await ctx.http.fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     redirect: "error",
@@ -272,12 +327,12 @@ async function translateWithAnthropic(
     };
   }
 
-  const body = (await response.json()) as {
-    content?: Array<{ type?: string; text?: string }>;
-  };
-  const block = body.content?.find((part) => part.type === "text");
+  const body = anthropicResponse.safeParse(await response.json()).data;
+  const block = body?.content?.find((part) => part.type === "text");
   const translated = block?.text?.trim();
-  if (!translated) return { ok: false, error: "empty_translation" };
+  if (!translated) {
+    return { ok: false, error: "empty_translation" };
+  }
   return { ok: true, text: translated };
 }
 
@@ -287,7 +342,9 @@ async function translateWithGoogle(
   model: string,
   prompt: string,
 ): Promise<TranslateResult> {
-  if (!ctx.http) return { ok: false, error: "http_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "http_unavailable" };
+  }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const response = await ctx.http.fetch(url, {
     method: "POST",
@@ -310,11 +367,11 @@ async function translateWithGoogle(
     };
   }
 
-  const body = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const translated = body.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!translated) return { ok: false, error: "empty_translation" };
+  const body = geminiResponse.safeParse(await response.json()).data;
+  const translated = body?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  if (!translated) {
+    return { ok: false, error: "empty_translation" };
+  }
   return { ok: true, text: translated };
 }
 
@@ -323,7 +380,9 @@ async function translateWithCloudflareWorkersAi(
   creds: Extract<ProviderCredentials, { kind: "cloudflare_workers_ai" }>,
   prompt: string,
 ): Promise<TranslateResult> {
-  if (!ctx.http) return { ok: false, error: "http_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "http_unavailable" };
+  }
   const modelPath = workersAiModelPath(creds.model);
   const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.accountId)}/ai/run/${modelPath}`;
   const response = await ctx.http.fetch(url, {
@@ -346,12 +405,11 @@ async function translateWithCloudflareWorkersAi(
     };
   }
 
-  const body = (await response.json()) as {
-    success?: boolean;
-    result?: { response?: string; translated_text?: string };
-  };
-  const translated = body.result?.response?.trim() ?? body.result?.translated_text?.trim();
-  if (!translated) return { ok: false, error: "empty_translation" };
+  const body = workersAiResponse.safeParse(await response.json()).data;
+  const translated = body?.result?.response?.trim() ?? body?.result?.translated_text?.trim();
+  if (!translated) {
+    return { ok: false, error: "empty_translation" };
+  }
   return { ok: true, text: translated };
 }
 
@@ -360,7 +418,9 @@ async function translateWithCloudflareAiGateway(
   creds: Extract<ProviderCredentials, { kind: "cloudflare_ai_gateway" }>,
   prompt: string,
 ): Promise<TranslateResult> {
-  if (!ctx.http) return { ok: false, error: "http_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "http_unavailable" };
+  }
 
   const base = `https://gateway.ai.cloudflare.com/v1/${encodeURIComponent(creds.accountId)}/${encodeURIComponent(creds.gatewayId)}`;
 
@@ -386,9 +446,11 @@ async function translateWithCloudflareAiGateway(
         message: `Cloudflare AI Gateway (Workers AI) responded with ${response.status}`,
       };
     }
-    const body = (await response.json()) as { result?: { response?: string } };
-    const translated = body.result?.response?.trim();
-    if (!translated) return { ok: false, error: "empty_translation" };
+    const body = workersAiResponse.safeParse(await response.json()).data;
+    const translated = body?.result?.response?.trim();
+    if (!translated) {
+      return { ok: false, error: "empty_translation" };
+    }
     return { ok: true, text: translated };
   }
 
@@ -400,7 +462,7 @@ async function translateWithCloudflareAiGateway(
     headers: {
       ...gatewayHeaders(creds),
       "Content-Type": "application/json",
-      ...(creds.upstreamApiKey ? { "x-goog-api-key": creds.upstreamApiKey } : {}),
+      ...(creds.upstreamApiKey ? { "x-goog-api-key": creds.upstreamApiKey } : null),
     },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
@@ -416,11 +478,11 @@ async function translateWithCloudflareAiGateway(
     };
   }
 
-  const body = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const translated = body.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-  if (!translated) return { ok: false, error: "empty_translation" };
+  const body = geminiResponse.safeParse(await response.json()).data;
+  const translated = body?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  if (!translated) {
+    return { ok: false, error: "empty_translation" };
+  }
   return { ok: true, text: translated };
 }
 
@@ -430,7 +492,9 @@ async function gatewayOpenAiFetch(
   creds: Extract<ProviderCredentials, { kind: "cloudflare_ai_gateway" }>,
   prompt: string,
 ): Promise<TranslateResult> {
-  if (!ctx.http) return { ok: false, error: "http_unavailable" };
+  if (!ctx.http) {
+    return { ok: false, error: "http_unavailable" };
+  }
   const response = await ctx.http.fetch(`${base}/openai/chat/completions`, {
     method: "POST",
     redirect: "error",
@@ -462,11 +526,11 @@ async function gatewayOpenAiFetch(
     };
   }
 
-  const body = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const translated = body.choices?.[0]?.message?.content?.trim();
-  if (!translated) return { ok: false, error: "empty_translation" };
+  const body = openAiResponse.safeParse(await response.json()).data;
+  const translated = body?.choices?.[0]?.message?.content?.trim();
+  if (!translated) {
+    return { ok: false, error: "empty_translation" };
+  }
   return { ok: true, text: translated };
 }
 
@@ -489,9 +553,13 @@ function workersAiModelPath(model: string): string {
 export function readTranslatableFields(
   record: { data?: unknown } | null | undefined,
 ): { title: string; excerpt?: string } | null {
-  if (!record?.data || typeof record.data !== "object") return null;
+  if (!record?.data || typeof record.data !== "object") {
+    return null;
+  }
   const data = record.data as { title?: unknown; excerpt?: unknown };
-  if (typeof data.title !== "string" || !data.title.trim()) return null;
+  if (typeof data.title !== "string" || !data.title.trim()) {
+    return null;
+  }
   const title = data.title.trim();
   const excerpt =
     typeof data.excerpt === "string" && data.excerpt.trim() ? data.excerpt.trim() : undefined;

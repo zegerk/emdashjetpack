@@ -24,7 +24,9 @@ const query = [
   "--version",
   version,
 ];
-if (values.watch) execFileSync("pnpm", [...query, "--watch"], { cwd: root, stdio: "inherit" });
+if (values.watch) {
+  execFileSync("pnpm", [...query, "--watch"], { cwd: root, stdio: "inherit" });
+}
 const listing = JSON.parse(
   execFileSync("pnpm", [...query, "--json"], { cwd: root, encoding: "utf8" }),
 );

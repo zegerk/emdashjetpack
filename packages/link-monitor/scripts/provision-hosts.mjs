@@ -10,7 +10,9 @@ const manifestPath = new URL("../emdash-plugin.jsonc", import.meta.url);
 const sourcePath = new URL("../src/allowed-hosts.ts", import.meta.url);
 const current = readFileSync(manifestPath, "utf8");
 const list = /("allowedHosts":\s*)\[[^\]]*\]/;
-if (!list.test(current)) throw new Error("Could not find allowedHosts in the plugin manifest.");
+if (!list.test(current)) {
+  throw new Error("Could not find allowedHosts in the plugin manifest.");
+}
 writeFileSync(
   manifestPath,
   current.replace(list, (_, prefix) => prefix + JSON.stringify(hosts)),

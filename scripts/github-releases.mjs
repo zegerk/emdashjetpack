@@ -25,7 +25,9 @@ const base = values.base
 
 function versionAt(ref, path) {
   const object = `${ref}:${path}`;
-  if (spawnSync("git", ["cat-file", "-e", object], { cwd: root }).status !== 0) return null;
+  if (spawnSync("git", ["cat-file", "-e", object], { cwd: root }).status !== 0) {
+    return null;
+  }
   return JSON.parse(git(["show", object])).version;
 }
 
@@ -41,16 +43,20 @@ for (const { dir, name, slug, version } of packages) {
   assert.ok(isPluginSlug(slug), `Invalid release slug for ${name}`);
   assert.ok(isPluginVersion(version), `Invalid release version for ${name}`);
   const path = relative(root, join(dir, "package.json"));
-  if (base && versionAt(base, path) === version) continue;
+  if (base && versionAt(base, path) === version) {
+    continue;
+  }
   const changelog = join(dir, "CHANGELOG.md");
-  if (!existsSync(changelog)) continue;
+  if (!existsSync(changelog)) {
+    continue;
+  }
   const notes = execFileSync(
     "bash",
     [join(root, "scripts/release-notes.sh"), version, values.apply ? "/dev/stdin" : changelog],
     {
       cwd: root,
       encoding: "utf8",
-      ...(values.apply ? { input: git(["show", `${head}:${relative(root, changelog)}`]) } : {}),
+      ...(values.apply ? { input: git(["show", `${head}:${relative(root, changelog)}`]) } : null),
     },
   );
   releases.push({ name, slug, version, path, tag: `${slug}-v${version}`, notes: notes.trim() });
@@ -78,9 +84,15 @@ function lookup(endpoint) {
     cwd: root,
     encoding: "utf8",
   });
-  if (result.error) throw result.error;
-  if (result.status === 0) return JSON.parse(result.stdout);
-  if (/\bHTTP 404\b/.test(result.stderr)) return null;
+  if (result.error) {
+    throw result.error;
+  }
+  if (result.status === 0) {
+    return JSON.parse(result.stdout);
+  }
+  if (/\bHTTP 404\b/.test(result.stderr)) {
+    return null;
+  }
   throw new Error(result.stderr.trim() || `GitHub lookup failed for ${endpoint}`);
 }
 

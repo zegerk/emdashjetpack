@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from "vite-plus/test";
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 import { STORAGE_KEYS } from "../../shared/src/index.ts";
 
@@ -109,19 +110,21 @@ const providerFixtures = [
     key: "anthropicApiKey",
     url: "https://api.anthropic.com/v1/messages",
     body: { content: [{ type: "text", text: "Traduit" }] },
-    requestModel: "claude-haiku-4-5-20251001",
+    models: Array.from({ length: 4 }, () => "claude-haiku-4-5-20251001"),
   },
   {
     provider: "google",
     key: "googleApiKey",
     url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent",
     body: googleResult,
+    models: Array.from({ length: 4 }, () => undefined),
   },
   {
     provider: "cloudflare_workers_ai",
     key: "cloudflareApiToken",
     url: "https://api.cloudflare.com/client/v4/accounts/account/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     body: workersResult,
+    models: Array.from({ length: 4 }, () => undefined),
   },
   {
     provider: "cloudflare_ai_gateway",
@@ -129,7 +132,7 @@ const providerFixtures = [
     key: "openaiApiKey",
     url: "https://gateway.ai.cloudflare.com/v1/account/gateway/openai/chat/completions",
     body: openAiResult,
-    requestModel: "gpt-6-luna",
+    models: Array.from({ length: 4 }, () => "gpt-6-luna"),
   },
   {
     provider: "cloudflare_ai_gateway",
@@ -137,6 +140,7 @@ const providerFixtures = [
     key: "cloudflareApiToken",
     url: "https://gateway.ai.cloudflare.com/v1/account/gateway/workers-ai/model",
     body: workersResult,
+    models: Array.from({ length: 4 }, () => undefined),
   },
   {
     provider: "cloudflare_ai_gateway",
@@ -144,12 +148,13 @@ const providerFixtures = [
     key: "googleApiKey",
     url: "https://gateway.ai.cloudflare.com/v1/account/gateway/google-ai-studio/v1beta/models/model:generateContent",
     body: googleResult,
+    models: Array.from({ length: 4 }, () => undefined),
   },
 ];
 
 it.each(providerFixtures)(
   "checks the $provider $upstream adapter through the editor action",
-  async ({ provider, upstream, key, url, body, requestModel }) => {
+  async ({ provider, upstream, key, url, body, models: expectedModels }) => {
     const { runtime, source } = await setup();
     await runtime.fixtures.plugin.setting(key, "fixture-key");
     await runtime.fixtures.plugin.setting("cloudflareApiToken", "fixture-token");
@@ -175,10 +180,12 @@ it.each(providerFixtures)(
     expect((await run()).toast?.type).toBe("success");
     expect(await runtime.inspect.content.list("posts")).toHaveLength(2);
     expect(runtime.http.requests().map((request) => request.url)).toEqual([url, url, url, url]);
-    if (requestModel) {
-      for (const request of runtime.http.requests()) {
-        expect(JSON.parse(new TextDecoder().decode(request.body)).model).toBe(requestModel);
-      }
-    }
+    const models = runtime.http.requests().map((request) => {
+      const payload: unknown = JSON.parse(new TextDecoder().decode(request.body));
+      return payload && typeof payload === "object" && "model" in payload
+        ? payload.model
+        : undefined;
+    });
+    expect(models).toEqual(expectedModels);
   },
 );

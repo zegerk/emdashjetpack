@@ -18,6 +18,9 @@ pnpm run build
 step "typecheck"
 pnpm run typecheck
 
+step "lint"
+pnpm exec vp lint
+
 step "test (workerd / plugin-test)"
 pnpm run test
 

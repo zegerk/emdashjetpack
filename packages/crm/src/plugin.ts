@@ -25,7 +25,9 @@ const plugin: SandboxedPlugin = {
 
         const email = submission.email.toLowerCase();
         const collection = ctx.storage.contacts;
-        if (!collection) throw new Error("CRM contacts storage is unavailable.");
+        if (!collection) {
+          throw new Error("CRM contacts storage is unavailable.");
+        }
         const note = submission.notes?.trim();
         const now = new Date().toISOString();
         const notes = note ? [{ at: now, type: "note" as const, summary: note }] : [];
@@ -36,7 +38,9 @@ const plugin: SandboxedPlugin = {
           } = await collection.query({ where: { email }, limit: 1 });
           if (row) {
             const current = await collection.getVersioned(row.id);
-            if (!current) continue;
+            if (!current) {
+              continue;
+            }
             const contact = CrmContactRecordSchema.parse(current.value);
             const saved = await collection.compareAndSet(row.id, current.revision, {
               ...contact,
@@ -49,7 +53,9 @@ const plugin: SandboxedPlugin = {
                 ...notes,
               ],
             });
-            if (saved.applied) return { ok: true, contactId: row.id, created: false };
+            if (saved.applied) {
+              return { ok: true, contactId: row.id, created: false };
+            }
             continue;
           }
 
@@ -69,11 +75,15 @@ const plugin: SandboxedPlugin = {
           });
           try {
             const saved = await collection.compareAndSet(contactId, null, record);
-            if (saved.applied) return { ok: true, contactId, created: true };
+            if (saved.applied) {
+              return { ok: true, contactId, created: true };
+            }
           } catch (error) {
             // A concurrent creator can win the unique email constraint using a different ID.
             const existing = await collection.query({ where: { email }, limit: 1 });
-            if (existing.items.length === 0) throw error;
+            if (existing.items.length === 0) {
+              throw error;
+            }
           }
         }
         throw new Error("Contact changed. Please retry.");
