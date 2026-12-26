@@ -19,4 +19,13 @@ export default class JetpackWorker extends EmDashWorker {
     }
     return super.fetch(request);
   }
+
+  override async scheduled(controller: ScheduledController) {
+    await super.scheduled(controller);
+    const env = this.env;
+    if (env.JETPACK_DASHCOMMERCE_PLUGIN_ID) {
+      const { syncDashCommerce } = await import("@emdashjetpack/astro/dashcommerce-sync");
+      await syncDashCommerce(env.JETPACK_DASHCOMMERCE_PLUGIN_ID);
+    }
+  }
 }

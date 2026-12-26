@@ -1,4 +1,5 @@
-import { CoreConfigSchema, STORAGE_KEYS, type CoreConfig } from "../../../shared/src/index.ts";
+import { CoreConfigSchema, STORAGE_KEYS } from "../../../shared/src/index.ts";
+import type { CoreConfig } from "../../../shared/src/index.ts";
 import type { PluginContext } from "emdash/plugin";
 
 export async function loadCoreConfig(ctx: PluginContext): Promise<CoreConfig> {

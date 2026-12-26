@@ -9,14 +9,17 @@ export function pluginPackages(root) {
     .flatMap((folder) => {
       const dir = join(packages, folder);
       const manifestPath = join(dir, "emdash-plugin.jsonc");
-      if (!existsSync(manifestPath)) return [];
+      if (!existsSync(manifestPath)) {
+        return [];
+      }
       const { config, error } = ts.readConfigFile(manifestPath, (path) =>
         readFileSync(path, "utf8"),
       );
-      if (error)
+      if (error) {
         throw new Error(
           `${manifestPath}: ${ts.flattenDiagnosticMessageText(error.messageText, "\n")}`,
         );
+      }
       const { name, version } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
       return [{ folder, dir, name, version, slug: config.slug, publisher: config.publisher }];
     });

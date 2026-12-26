@@ -1,4 +1,5 @@
-import { SocialConfigSchema, STORAGE_KEYS, type SocialConfig } from "../../../shared/src/index.ts";
+import { SocialConfigSchema, STORAGE_KEYS } from "../../../shared/src/index.ts";
+import type { SocialConfig } from "../../../shared/src/index.ts";
 import type { PluginContext } from "emdash/plugin";
 
 export async function loadSocialConfig(ctx: PluginContext): Promise<SocialConfig> {

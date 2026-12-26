@@ -9,5 +9,5 @@ export interface JetpackLeadCapturedPayload {
   email: string;
   name?: string;
   source: string;
-  tags: string[];
+  tags: Array<string>;
 }

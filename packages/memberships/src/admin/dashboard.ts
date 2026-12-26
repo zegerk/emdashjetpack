@@ -1,5 +1,7 @@
-import { blocks, elements, type BlockInteraction } from "@emdash-cms/blocks/server";
-import { MembershipsConfigSchema, type MembershipsConfig } from "../../../shared/src/index.ts";
+import { blocks, elements } from "@emdash-cms/blocks/server";
+import { AdminFormSubmissionSchema } from "../../../shared/src/schemas.ts";
+import { MembershipsConfigSchema } from "../../../shared/src/index.ts";
+import type { MembershipsConfig } from "../../../shared/src/index.ts";
 import { pluginRoute } from "emdash/plugin";
 
 import { loadMembershipsConfig, saveMembershipsConfig } from "../modules/config.js";
@@ -38,9 +40,9 @@ export const adminRoute = pluginRoute({
   methods: ["POST"],
   request: { body: "json" },
   handler: async (routeCtx, ctx) => {
-    const input = routeCtx.input as BlockInteraction;
+    const input = AdminFormSubmissionSchema.safeParse(routeCtx.input).data;
 
-    if (input.type === "form_submit" && input.action_id === "save-memberships") {
+    if (input?.action_id === "save-memberships") {
       const current = await loadMembershipsConfig(ctx);
       const pluginId =
         typeof input.values["dashcommerce:pluginId"] === "string"

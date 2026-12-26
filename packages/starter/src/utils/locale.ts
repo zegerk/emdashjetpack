@@ -7,7 +7,9 @@ import { getI18nConfig } from "emdash";
  */
 export function getSiteLocale(): string | undefined {
   const locale = getI18nConfig()?.defaultLocale;
-  if (!locale) return undefined;
+  if (!locale) {
+    return undefined;
+  }
   try {
     return Intl.DateTimeFormat.supportedLocalesOf(locale)[0];
   } catch {
@@ -16,14 +18,13 @@ export function getSiteLocale(): string | undefined {
   }
 }
 
-const DATE_FORMATS_KEY = Symbol.for("emdash:template-blog:date-formats");
-const g = globalThis as Record<symbol, unknown>;
-// eslint-disable-next-line typescript/no-unsafe-type-assertion -- globalThis singleton pattern
-const dateFormats = (g[DATE_FORMATS_KEY] ??= new Map()) as Map<string, Intl.DateTimeFormat>;
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 /** Formats a date in the site's locale, or in US English without one. */
 export function formatDate(date: Date, month: "long" | "short"): string {
-  if (Number.isNaN(date.getTime())) return "Invalid Date";
+  if (Number.isNaN(date.getTime())) {
+    return "Invalid Date";
+  }
   const locale = getSiteLocale() ?? "en-US";
   const key = `${locale}:${month}`;
   let format = dateFormats.get(key);

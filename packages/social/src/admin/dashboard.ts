@@ -1,6 +1,9 @@
-import { blocks, elements, type BlockInteraction } from "@emdash-cms/blocks/server";
-import { SocialConfigSchema, type SocialConfig } from "../../../shared/src/index.ts";
-import { pluginRoute, type PluginContext } from "emdash/plugin";
+import { blocks, elements } from "@emdash-cms/blocks/server";
+import { AdminFormSubmissionSchema } from "../../../shared/src/schemas.ts";
+import { SocialConfigSchema } from "../../../shared/src/index.ts";
+import type { SocialConfig } from "../../../shared/src/index.ts";
+import { pluginRoute } from "emdash/plugin";
+import type { PluginContext } from "emdash/plugin";
 
 import { loadSocialConfig, saveSocialConfig } from "../modules/config.js";
 import { deliveries } from "../modules/queue.js";
@@ -45,11 +48,11 @@ async function dashboardResponse(ctx: PluginContext, config: SocialConfig) {
 
 export const adminRoute = pluginRoute({
   methods: ["POST"],
-  request: { body: "json", maxBytes: 16384 },
+  request: { body: "json", maxBytes: 16_384 },
   handler: async ({ input }, ctx) => {
-    const action = input as BlockInteraction;
+    const action = AdminFormSubmissionSchema.safeParse(input).data;
     const current = await loadSocialConfig(ctx);
-    if (action?.type !== "form_submit" || action.action_id !== "save-social") {
+    if (action?.action_id !== "save-social") {
       return dashboardResponse(ctx, current);
     }
 

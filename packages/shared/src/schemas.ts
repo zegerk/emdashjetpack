@@ -40,38 +40,7 @@ export const AnalyticsBeaconSchema = z.object({
 });
 export type AnalyticsBeacon = z.infer<typeof AnalyticsBeaconSchema>;
 
-export const LeadSubmissionSchema = z.object({
-  email: z.string().email().max(254),
-  name: z.string().min(1).max(120).optional(),
-  source: z.string().max(128).default("website"),
-  tags: z.array(z.string().max(48)).max(10).default([]),
-  notes: z.string().max(2000).optional(),
-  website_url: z.string().max(512).optional(),
-});
-export type LeadSubmission = z.infer<typeof LeadSubmissionSchema>;
-
-export const ContactStageSchema = z.enum(["lead", "qualified", "customer", "churned"]);
-export type ContactStage = z.infer<typeof ContactStageSchema>;
-
-export const CrmContactRecordSchema = z.object({
-  email: z.string().email(),
-  name: z.string().optional(),
-  stage: ContactStageSchema.default("lead"),
-  tags: z.array(z.string()).default([]),
-  source: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  timeline: z
-    .array(
-      z.object({
-        at: z.string(),
-        type: z.enum(["created", "form_submit", "stage_change", "note", "newsletter_optin"]),
-        summary: z.string(),
-      }),
-    )
-    .default([]),
-});
-export type CrmContactRecord = z.infer<typeof CrmContactRecordSchema>;
+export * from "./crm-contacts.js";
 
 export const NewsletterLocaleSchema = z
   .string()
@@ -214,7 +183,9 @@ export const SocialConfigSchema = z.object({
           .string()
           .max(2048)
           .refine((input) => {
-            if (!URL.canParse(input)) return false;
+            if (!URL.canParse(input)) {
+              return false;
+            }
             const url = new URL(input);
             return url.protocol === "https:" && !url.username && !url.password && !url.hash;
           }),
@@ -241,3 +212,9 @@ export const DashcommercePublicSubscriptionSchema = z.object({
   providerId: z.string().optional(),
 });
 export type DashcommercePublicSubscription = z.infer<typeof DashcommercePublicSubscriptionSchema>;
+
+export const AdminFormSubmissionSchema = z.object({
+  type: z.literal("form_submit"),
+  action_id: z.string(),
+  values: z.record(z.string(), z.json()),
+});

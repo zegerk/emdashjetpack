@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "tools/wordpress-billing-export.php",
     "emdash-plugin.jsonc"
   ],
   "type": "module",
@@ -29,6 +30,10 @@
     "build": "emdash-plugin build",
     "typecheck": "tsc --noEmit",
     "test": "emdash-plugin validate && vp test run"
+  },
+  "devDependencies": {
+    "@emdash-cms/blocks": "1.8.0",
+    "@emdashjetpack/shared": "workspace:*"
   },
   "peerDependencies": {
     "emdash": "^1.6.0"

@@ -36,10 +36,14 @@ export function pluginPublicBasePath(pluginId: string): string {
 }
 
 /** Use the configured runtime ID for a registry install, or the slug for a config install. */
-export function jetpackPluginBasePath(slug: string): string {
+export function jetpackRuntimePluginId(slug: string): string {
   const id = runtimeIds[slug] || slug;
   if (!/^[a-z][a-z0-9_-]*$/.test(id)) {
     throw new Error(`Invalid EmDash runtime plugin ID configured for ${slug}`);
   }
-  return pluginPublicBasePath(id);
+  return id;
+}
+
+export function jetpackPluginBasePath(slug: string): string {
+  return pluginPublicBasePath(jetpackRuntimePluginId(slug));
 }

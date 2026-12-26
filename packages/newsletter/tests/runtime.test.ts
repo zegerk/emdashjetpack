@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { createPluginRuntimeTestHost, type PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
+import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
 import { STORAGE_KEYS } from "../../shared/src/index.ts";
 import { DIGEST_TASK } from "../src/modules/digest.js";
@@ -22,7 +23,9 @@ async function subscribe(host: PluginRuntimeTestHost, email: string) {
 
   const messages = await host.inspect.email();
   const url = String(messages.at(-1)?.text).match(/https:\/\/[^\s]+/)?.[0];
-  if (!url) throw new Error("Confirmation email did not contain a link");
+  if (!url) {
+    throw new Error("Confirmation email did not contain a link");
+  }
   return url;
 }
 
@@ -65,7 +68,8 @@ describe("double opt-in", () => {
         body: { email: "Reader@example.com", listId },
       });
       expect(response.status).toBe(200);
-      return response.json();
+      const payload: unknown = await response.json();
+      return payload;
     };
     await expect(requestSubscription("default")).resolves.toMatchObject({
       data: { ok: true, status: "confirmed" },
@@ -234,10 +238,14 @@ describe("double opt-in", () => {
     const created = await host.actions.content.create("posts", {
       data: { title: "Digest me" },
     });
-    if (!created.success) throw new Error(created.error.message);
+    if (!created.success) {
+      throw new Error(created.error.message);
+    }
     const entryId = created.data.item.id;
     const published = await host.actions.content.publish("posts", entryId);
-    if (!published.success) throw new Error(published.error.message);
+    if (!published.success) {
+      throw new Error(published.error.message);
+    }
     await host.waitForDeferredTasks();
 
     expect(await host.inspect.email()).toHaveLength(1);
@@ -395,7 +403,9 @@ it("filters confirmed readers by the published entry's locale before applying th
     }
     const mail = (await runtime.inspect.email()).at(-1);
     const token = String(mail?.text).match(/token=([a-f0-9]+)/)?.[1];
-    if (!token) throw new Error("Missing confirmation token");
+    if (!token) {
+      throw new Error("Missing confirmation token");
+    }
     await submitAction(runtime, "confirm", token);
   }
   await runtime.actions.routes.request("subscribe", {
@@ -417,7 +427,9 @@ it("filters confirmed readers by the published entry's locale before applying th
     data: { title: "Bonjour" },
   });
   const published = await runtime.actions.content.publish("posts", draft.id);
-  if (!published.success) throw new Error(published.error.message);
+  if (!published.success) {
+    throw new Error(published.error.message);
+  }
   await runtime.waitForDeferredTasks();
   const [job] = await runtime.inspect.storage.list("digest_jobs");
   expect(job?.data).toMatchObject({ locale: "fr", omittedByLimit: 0 });
@@ -426,5 +438,5 @@ it("filters confirmed readers by the published entry's locale before applying th
     scheduledAt: new Date().toISOString(),
   });
   const messages = (await runtime.inspect.email()).slice(3);
-  expect(messages.map((mail) => mail.to).sort()).toEqual(["fr@example.com", "legacy@example.com"]);
+  expect(messages.map((mail) => mail.to)).toEqual(["fr@example.com", "legacy@example.com"]);
 });

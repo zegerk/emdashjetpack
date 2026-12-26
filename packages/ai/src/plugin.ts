@@ -29,9 +29,13 @@ const plugin: SandboxedPlugin = {
           return actionError("Translation is off for this collection.");
         }
 
-        const input = routeCtx.input as { targetLocale?: string } | undefined;
+        const input = routeCtx.input;
         const targetLocale =
-          typeof input?.targetLocale === "string" && input.targetLocale.trim()
+          input &&
+          typeof input === "object" &&
+          "targetLocale" in input &&
+          typeof input.targetLocale === "string" &&
+          input.targetLocale.trim()
             ? input.targetLocale.trim()
             : config.defaultLocale;
 
@@ -41,7 +45,9 @@ const plugin: SandboxedPlugin = {
 
         const content = ctx.content;
         const source = await content?.get(entry.collection, entry.id);
-        if (!content || !source) return actionError("The source entry is unavailable.");
+        if (!content || !source) {
+          return actionError("The source entry is unavailable.");
+        }
         if (source.locale?.toLowerCase() === targetLocale.toLowerCase()) {
           return actionError("Choose a target locale different from the source language.");
         }
@@ -65,10 +71,11 @@ const plugin: SandboxedPlugin = {
             targetLocale,
             ...fields,
           });
-          if (!result.ok)
+          if (!result.ok) {
             return actionError(
               result.message ?? "The provider did not return a complete translation.",
             );
+          }
           return {
             toast: { type: "success", message: "Translated draft created." },
             navigate: { kind: "content", collection: entry.collection, id: result.entryId },

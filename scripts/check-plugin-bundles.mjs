@@ -19,7 +19,9 @@ try {
       logger: {
         warn: (message) => console.warn(`[${slug}] ${message}`),
         info: (message) => {
-          if (message.startsWith("Bundle size:")) console.log(`[${slug}] ${message}`);
+          if (message.startsWith("Bundle size:")) {
+            console.log(`[${slug}] ${message}`);
+          }
         },
       },
     });

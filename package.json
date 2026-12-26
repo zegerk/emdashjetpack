@@ -20,18 +20,20 @@
     "prepare": "vp config"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^0.5.2",
-    "@changesets/cli": "^2.31.1",
-    "@emdash-cms/plugin-cli": "0.13.8",
-    "@emdash-cms/plugin-test": "^0.2.14",
-    "@types/node": "^22.20.7",
-    "emdash": "^1.7.0",
-    "typescript": "~5.9.3",
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.2.0",
+    "@cloudflare/oxlint-config": "0.4.0",
+    "@emdash-cms/plugin-cli": "0.13.9",
+    "@emdash-cms/plugin-test": "^0.2.16",
+    "@interfere/landmines": "^0.5.0",
+    "@types/node": "^26.6.12",
+    "emdash": "^1.8.0",
+    "typescript": "6.0.3",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   },
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.31.0"
 }

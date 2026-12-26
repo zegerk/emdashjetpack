@@ -26,13 +26,24 @@ export async function readMemberSession(
     return { ok: true, active: false, reason: "missing" };
   }
 
-  const session = raw as MemberSessionRecord;
-  if (typeof session.expiresAt !== "string" || typeof session.status !== "string") {
+  if (
+    !("expiresAt" in raw) ||
+    typeof raw.expiresAt !== "string" ||
+    !("status" in raw) ||
+    typeof raw.status !== "string" ||
+    !("subscriptionId" in raw) ||
+    typeof raw.subscriptionId !== "string"
+  ) {
     return { ok: false, error: "invalid_session" };
   }
 
+  const session = {
+    expiresAt: raw.expiresAt,
+    status: raw.status,
+    subscriptionId: raw.subscriptionId,
+  };
   const expiry = Date.parse(session.expiresAt);
-  if (!Number.isFinite(expiry) || typeof session.subscriptionId !== "string") {
+  if (!Number.isFinite(expiry)) {
     return { ok: false, error: "invalid_session" };
   }
   if (expiry <= Date.now()) {

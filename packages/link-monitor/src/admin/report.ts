@@ -1,8 +1,10 @@
-import { blocks, elements, type Block, type BlockInteraction } from "@emdash-cms/blocks/server";
-import { pluginRoute, type PluginContext } from "emdash/plugin";
+import { blocks, elements } from "@emdash-cms/blocks/server";
+import type { Block } from "@emdash-cms/blocks/server";
+import { pluginRoute } from "emdash/plugin";
+import type { PluginContext } from "emdash/plugin";
 
 import { hasIncomingLinks, incomingLinkGeneration } from "../incoming-links.js";
-import { getIndexedLink, indexedLinks, REPORT_GROUPS, type ReportGroup } from "../link-index.js";
+import { getIndexedLink, indexedLinks, REPORT_GROUPS } from "../link-index.js";
 
 const PAGE_SIZE = 10;
 
@@ -11,13 +13,15 @@ async function reportPage(ctx: PluginContext, after?: string, before?: string) {
   const { items, hasMore } = await indexedLinks(ctx).query({
     where: {
       group: { in: Object.keys(REPORT_GROUPS).map(Number) },
-      ...(boundary ? { sortKey: boundary } : {}),
+      ...(boundary ? { sortKey: boundary } : null),
     },
     orderBy: { sortKey: before ? "desc" : "asc" },
     limit: PAGE_SIZE,
   });
   const rows = items.map(({ data }) => data);
-  if (before) rows.reverse();
+  if (before) {
+    rows.reverse();
+  }
   return {
     rows,
     previous: before ? hasMore : Boolean(after),
@@ -37,8 +41,8 @@ async function orphanPage(
   collection: string | undefined,
   cursor: string | undefined,
   ready: boolean,
-): Promise<Block[]> {
-  const response: Block[] = [
+): Promise<Array<Block>> {
+  const response: Array<Block> = [
     blocks.header("Entries without incoming links"),
     blocks.context(
       "Checks direct links from published entries. Menus, redirects and external sites are outside this report.",
@@ -59,7 +63,7 @@ async function orphanPage(
       const { items, cursor: nextCursor } = await ctx.content.list(slug, {
         where: { status: "published" },
         limit: 6,
-        ...(slug === collection && cursor ? { cursor } : {}),
+        ...(slug === collection && cursor ? { cursor } : null),
       });
       response.push(blocks.context(`Collection: ${slug}`));
       for (const entry of items) {
@@ -77,8 +81,9 @@ async function orphanPage(
           );
         }
       }
-      if (!response.some(({ type }) => type === "actions"))
+      if (!response.some(({ type }) => type === "actions")) {
         response.push(blocks.context("No entries without incoming links on this page."));
+      }
       if (nextCursor || next) {
         response.push(
           blocks.actions([
@@ -101,21 +106,30 @@ export function createReportRoute(backfillDone: string, indexVersion: string) {
     methods: ["POST"],
     request: { body: "json" },
     handler: async ({ input }, ctx) => {
-      const interaction = input as BlockInteraction;
+      const action =
+        input &&
+        typeof input === "object" &&
+        "type" in input &&
+        input.type === "block_action" &&
+        "action_id" in input
+          ? input.action_id
+          : undefined;
       const value =
-        interaction?.type === "block_action" && typeof interaction.value === "object"
-          ? (interaction.value as {
-              url?: unknown;
-              offset?: unknown;
-              before?: unknown;
-              after?: unknown;
-              collection?: unknown;
-              cursor?: unknown;
-            } | null)
-          : null;
-      if (interaction?.type === "block_action" && interaction.action_id === "orphans") {
-        const collection = typeof value?.collection === "string" ? value.collection : undefined;
-        const cursor = typeof value?.cursor === "string" ? value.cursor : undefined;
+        action &&
+        input &&
+        typeof input === "object" &&
+        "value" in input &&
+        input.value &&
+        typeof input.value === "object"
+          ? input.value
+          : {};
+      if (action === "orphans") {
+        const collection =
+          "collection" in value && typeof value.collection === "string"
+            ? value.collection
+            : undefined;
+        const cursor =
+          "cursor" in value && typeof value.cursor === "string" ? value.cursor : undefined;
         const version = `${indexVersion}:${ctx.site.url ?? ""}:${await incomingLinkGeneration(ctx)}`;
         return {
           blocks: await orphanPage(
@@ -126,18 +140,17 @@ export function createReportRoute(backfillDone: string, indexVersion: string) {
           ),
         };
       }
-      const requested = Number.isSafeInteger(value?.offset)
-        ? Math.max(0, Number(value?.offset))
-        : 0;
-      const response: Block[] = [
+      const requested =
+        "offset" in value && Number.isSafeInteger(value.offset)
+          ? Math.max(0, Number(value.offset))
+          : 0;
+      const response: Array<Block> = [
         blocks.header("Link Monitor"),
         blocks.actions([elements.button("orphans", "Entries without incoming links")]),
       ];
 
       const selected =
-        interaction?.type === "block_action" &&
-        interaction.action_id === "entries" &&
-        typeof value?.url === "string"
+        action === "entries" && "url" in value && typeof value.url === "string"
           ? await getIndexedLink(ctx, value.url)
           : undefined;
       if (selected) {
@@ -155,7 +168,9 @@ export function createReportRoute(backfillDone: string, indexVersion: string) {
           })),
         );
         for (const { entry, content } of entries) {
-          if (content?.status !== "published") continue;
+          if (content?.status !== "published") {
+            continue;
+          }
           const title = content.data?.title;
           const label =
             typeof title === "string" && title.trim() ? title : content.slug || entry.id;
@@ -185,21 +200,29 @@ export function createReportRoute(backfillDone: string, indexVersion: string) {
         return { blocks: response };
       }
 
-      const before = typeof value?.before === "string" ? value.before : undefined;
-      const after = !before && typeof value?.after === "string" ? value.after : undefined;
+      const before =
+        "before" in value && typeof value.before === "string" ? value.before : undefined;
+      const after =
+        !before && "after" in value && typeof value.after === "string" ? value.after : undefined;
       const { rows, previous, next } = await reportPage(ctx, after, before);
       const first = rows[0];
       const last = rows.at(-1);
       if (!first || !last) {
         response.push(blocks.context("No link issues on this page."));
-        if (before || after)
+        if (before || after) {
           response.push(blocks.actions([elements.button("report", "All links")]));
+        }
         return { blocks: response };
       }
       let previousGroup: number | undefined;
       for (const { url, entries, group, result } of rows) {
-        const label = REPORT_GROUPS[group as ReportGroup];
-        if (label && group !== previousGroup) response.push(blocks.header(label));
+        const label =
+          group === 0 || group === 1 || group === 2 || group === 4
+            ? REPORT_GROUPS[group]
+            : undefined;
+        if (label && group !== previousGroup) {
+          response.push(blocks.header(label));
+        }
         previousGroup = group;
         const status = result?.redirectedTo
           ? `Redirects to ${result.redirectedTo.slice(0, 500)} · HTTP ${result.statusCode} · `
@@ -217,11 +240,15 @@ export function createReportRoute(backfillDone: string, indexVersion: string) {
         );
       }
       const controls = [];
-      if (previous)
+      if (previous) {
         controls.push(elements.button("report", "Previous", { value: { before: first.sortKey } }));
-      if (next)
+      }
+      if (next) {
         controls.push(elements.button("report", "Next", { value: { after: last.sortKey } }));
-      if (controls.length) response.push(blocks.actions(controls));
+      }
+      if (controls.length) {
+        response.push(blocks.actions(controls));
+      }
       return { blocks: response };
     },
   });

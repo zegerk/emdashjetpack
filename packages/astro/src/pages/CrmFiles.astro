@@ -1,0 +1,537 @@
+---
+import {
+  CLIENT_PORTAL_BASE,
+  CLIENT_PORTAL_PATH,
+  companyPortalPath,
+  isPortalDocumentId,
+  portalDocumentPath,
+  readPortalForm,
+} from "../client-portal.js";
+import { CRM_ADMIN_ROLE, CRM_FILE_MAX_BYTES } from "../crm-file-types.js";
+import type { CrmFileOwner, CrmFileResult } from "../crm-file-types.js";
+import {
+  CRM_STAFF_FILES_PATH,
+  crmClientFilesPath,
+  crmDocumentAttachmentsPath,
+  encodeCrmFile,
+  loadCrmFiles,
+  privateFileHeaders,
+  readCrmFileForm,
+} from "../crm-files.js";
+
+export const prerender = false;
+
+const staff = Astro.url.pathname.replace(/\/$/, "") === CRM_STAFF_FILES_PATH;
+const { user } = Astro.locals;
+const document = Astro.url.searchParams.get("document");
+const uploads = !staff && Astro.url.searchParams.get("view") === "uploads";
+const canEditAttachments = document !== null && (staff || uploads);
+const audience = staff ? "staff" : "client";
+const company = Astro.url.searchParams.get("company");
+const contact = Astro.url.searchParams.get("contact");
+const scopes = [company, contact, document].filter((id) => id !== null);
+const invalidScope =
+  scopes.length > 1 ||
+  scopes.some((id) => !isPortalDocumentId(id)) ||
+  (!staff && contact !== null) ||
+  (staff && scopes.length === 0);
+const owner: CrmFileOwner | undefined = document
+  ? `document:${document}`
+  : company
+    ? `company:${company}`
+    : contact
+      ? `contact:${contact}`
+      : undefined;
+const clientFilesPath = (showUploads = false) =>
+  document
+    ? crmDocumentAttachmentsPath(document, showUploads)
+    : crmClientFilesPath(company ?? undefined, showUploads);
+const target = staff
+  ? `${CRM_STAFF_FILES_PATH}?${new URLSearchParams(document ? { document } : company ? { company } : { contact: contact ?? "" })}`
+  : clientFilesPath(uploads);
+const adminPath = `${CLIENT_PORTAL_BASE}/_emdash/admin`;
+const back = staff
+  ? adminPath
+  : document
+    ? portalDocumentPath(document)
+    : company
+      ? companyPortalPath(company)
+      : CLIENT_PORTAL_PATH;
+const cursor = Astro.url.searchParams.get("cursor");
+const respond = (message: string, status: number) =>
+  new Response(message, { status, headers: privateFileHeaders });
+
+for (const [name, value] of Object.entries(privateFileHeaders)) {
+  Astro.response.headers.set(name, value);
+}
+// Native form posts need to retain their Origin for the mutation checks below.
+if (staff || uploads) {
+  Astro.response.headers.set("Referrer-Policy", "same-origin");
+}
+if (staff && (!user || user.disabled || user.role < CRM_ADMIN_ROLE)) {
+  return respond("CRM administrator access is required.", 403);
+}
+if (invalidScope || (cursor?.length ?? 0) > 2048) {
+  return respond("Files unavailable.", 404);
+}
+if (!staff && !user) {
+  return new Response(null, { status: 303, headers: { ...privateFileHeaders, Location: back } });
+}
+
+let token = staff || uploads ? await Astro.session?.get("jetpackCrmFilesCsrf") : undefined;
+const saved = Astro.url.searchParams.get("saved");
+let notice =
+  document && saved === "upload"
+    ? "Attachment uploaded."
+    : document && saved === "replace"
+      ? "Attachment replaced. The new file is private."
+      : document && saved === "remove"
+        ? "Attachment removed."
+        : saved === "1"
+          ? !staff
+            ? "File sent to the CRM team."
+            : document
+              ? "Attachment sharing updated."
+              : "File saved."
+          : "";
+if (Astro.request.method === "POST") {
+  if (!staff && !uploads) {
+    return respond("Method unavailable.", 405);
+  }
+  if (Astro.request.headers.get("origin") !== Astro.url.origin) {
+    return respond("Reload the files page and try again.", 403);
+  }
+  let result: CrmFileResult = { view: "invalid" };
+  const upload = Astro.request.headers.get("content-type")?.startsWith("multipart/form-data;");
+  let outcome = staff && document && upload ? "upload" : "1";
+  if (upload) {
+    const form = await readCrmFileForm(Astro.request, Astro.url.origin);
+    if (!token || (form && form.get("csrf") !== token)) {
+      return respond("Reload the files page and try again.", 403);
+    }
+    const file = form?.get("file");
+    const title = form?.get("title");
+    const description = form?.get("description");
+    const id = form?.get("id");
+    const revision = form?.get("revision");
+    if (
+      file &&
+      typeof file !== "string" &&
+      file.size > 0 &&
+      file.size <= CRM_FILE_MAX_BYTES &&
+      typeof title === "string" &&
+      typeof description === "string"
+    ) {
+      const data = { filename: file.name, title, description, content: await encodeCrmFile(file) };
+      if (id === null && revision === null) {
+        result = await loadCrmFiles(
+          Astro.locals,
+          { operation: "upload", ...(owner && { owner }), ...data },
+          audience,
+        );
+      } else if (
+        canEditAttachments &&
+        owner &&
+        typeof id === "string" &&
+        isPortalDocumentId(id) &&
+        typeof revision === "string"
+      ) {
+        outcome = "replace";
+        result = await loadCrmFiles(
+          Astro.locals,
+          { operation: "replace", owner, id, revision, replacement: data },
+          audience,
+        );
+      }
+    }
+  } else if (owner && (staff || canEditAttachments)) {
+    const form = await readPortalForm(Astro.request, Astro.url.origin);
+    if (!token || form?.get("csrf") !== token) {
+      return respond("Reload the files page and try again.", 403);
+    }
+    const id = form.get("id");
+    const revision = form.get("revision");
+    const visibility = form.get("visibility");
+    if (isPortalDocumentId(id) && revision) {
+      if (canEditAttachments && form.get("remove") === "1") {
+        outcome = "remove";
+        result = await loadCrmFiles(
+          Astro.locals,
+          { operation: "remove", owner, id, revision },
+          audience,
+        );
+      } else if (staff && (visibility === "share" || visibility === "hide")) {
+        result = await loadCrmFiles(
+          Astro.locals,
+          {
+            operation: "visibility",
+            owner,
+            id,
+            revision,
+            shared: visibility === "share",
+          },
+          "staff",
+        );
+      }
+    }
+  } else {
+    return respond("Use the file upload form.", 415);
+  }
+  if (result.view === "updated") {
+    return new Response(null, {
+      status: 303,
+      headers: { ...privateFileHeaders, Location: `${target}&saved=${outcome}` },
+    });
+  }
+  if (result.view === "missing") {
+    return respond("File unavailable.", 404);
+  }
+  if (result.view === "unlinked") {
+    return respond("Files unavailable.", 403);
+  }
+  Astro.response.status =
+    result.view === "conflict"
+      ? 409
+      : result.view === "unavailable"
+        ? 503
+        : result.view === "upload-disabled"
+          ? 403
+          : 400;
+  notice =
+    result.view === "conflict"
+      ? "This file changed. Review the current file and try again."
+      : result.view === "upload-disabled"
+        ? "Client uploads are turned off."
+        : result.view === "unavailable"
+          ? "The file could not be saved. Try again."
+          : document && !upload
+            ? "Attachment could not be updated."
+            : "Choose a non-empty file up to 1 MiB and check the title and description.";
+}
+const result = await loadCrmFiles(
+  Astro.locals,
+  {
+    operation: "list",
+    ...(owner && { owner }),
+    ...(cursor && { cursor }),
+    ...(uploads && { uploads }),
+  },
+  audience,
+);
+if (result.view !== "list") {
+  const status = result.view === "unavailable" ? 503 : result.view === "unlinked" ? 403 : 404;
+  return respond("Files unavailable.", status);
+}
+const canUpload = staff || result.canUpload;
+if ((canUpload || (canEditAttachments && result.items.some((file) => file.revision))) && !token) {
+  if (!Astro.session) {
+    return respond("CRM file changes require site sessions.", 503);
+  }
+  token = crypto.randomUUID();
+  Astro.session.set("jetpackCrmFilesCsrf", token);
+}
+const heading = document
+  ? `Attachments for ${result.label}`
+  : company || staff
+    ? `${result.label} files`
+    : uploads
+      ? "Your uploads"
+      : "Shared files";
+const page =
+  result.cursor &&
+  `${target}${target.includes("?") ? "&" : "?"}${new URLSearchParams({ cursor: result.cursor })}`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      {heading} · {staff ? "CRM" : "Client portal"}
+    </title>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href={back}>
+          {staff ? "EmDash admin" : document ? "Back to billing document" : "Client portal"}
+        </a>
+      </nav>
+      <h1>{heading}</h1>
+      {!staff && (
+        <nav aria-label="Portal files">
+          <a href={clientFilesPath()} aria-current={uploads ? undefined : "page"}>
+            Shared files
+          </a>
+          <a href={clientFilesPath(true)} aria-current={uploads ? "page" : undefined}>
+            Your uploads
+          </a>
+        </nav>
+      )}
+      {notice && (
+        <p class="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {canUpload && token && (
+        <section aria-labelledby="upload-heading">
+          <h2 id="upload-heading">{document ? "Upload an attachment" : "Upload a file"}</h2>
+          <form
+            method="post"
+            action={target}
+            enctype="multipart/form-data"
+            aria-labelledby="upload-heading"
+          >
+            <input type="hidden" name="csrf" value={token} />
+            <label for="crm-file">File (required)</label>
+            <input type="file" id="crm-file" name="file" aria-describedby="file-hint" required />
+            <small id="file-hint">
+              {staff
+                ? "Up to 1 MiB. Uploads are private until shared."
+                : "Up to 1 MiB. Your file is visible to you and the CRM team."}
+            </small>
+            <label for="file-title">Display title (optional)</label>
+            <input type="text" id="file-title" name="title" maxlength="120" />
+            <label for="file-description">Description (optional)</label>
+            <textarea id="file-description" name="description" maxlength="600"></textarea>
+            <button type="submit">
+              {!staff ? "Send file" : document ? "Upload attachment" : "Upload file"}
+            </button>
+          </form>
+        </section>
+      )}
+      <section aria-labelledby="files-heading">
+        <h2 id="files-heading">
+          {staff ? "Files" : uploads ? "Files you sent" : "Available downloads"}
+        </h2>
+        {staff && result.canShare === false && (
+          <p>
+            Attachments can be shared when the billing document is visible in the client portal.
+          </p>
+        )}
+        {result.items.length ? (
+          <ul>
+            {result.items.map((file) => (
+              <li>
+                <a
+                  href={`${crmClientFilesPath()}/${file.id}${file.contentKey ? `?v=${file.contentKey}` : ""}`}
+                >
+                  {document ? `Download ${file.title}` : file.title}
+                </a>
+                {file.description && <p>{file.description}</p>}
+                {staff && file.uploaderEmail && <p>Submitted by {file.uploaderEmail}</p>}
+                {staff &&
+                  token &&
+                  file.revision &&
+                  (result.canShare !== false || file.visibility === "shared") && (
+                    <form
+                      class="visibility"
+                      method="post"
+                      action={target}
+                      aria-label={`Sharing for ${file.title}`}
+                    >
+                      <input type="hidden" name="csrf" value={token} />
+                      <input type="hidden" name="id" value={file.id} />
+                      <input type="hidden" name="revision" value={file.revision} />
+                      <span>
+                        {file.visibility === "shared"
+                          ? "Shared with client portal"
+                          : file.uploaderEmail
+                            ? "Visible to uploader and staff"
+                            : "Private to staff"}
+                      </span>
+                      <button
+                        type="submit"
+                        name="visibility"
+                        value={file.visibility === "shared" ? "hide" : "share"}
+                        aria-label={
+                          document
+                            ? `${file.visibility === "shared" ? "Stop sharing" : "Share in portal"} ${file.title}`
+                            : undefined
+                        }
+                      >
+                        {file.visibility === "shared" ? "Stop sharing" : "Share in portal"}
+                      </button>
+                    </form>
+                  )}
+                {canEditAttachments && token && file.revision && (
+                  <details>
+                    <summary>
+                      {canUpload ? "Replace or remove" : "Remove"} {file.title}
+                    </summary>
+                    <p id={`file-retire-${file.id}`}>
+                      The current download link will stop working.
+                    </p>
+                    {canUpload && (
+                      <form
+                        method="post"
+                        action={target}
+                        enctype="multipart/form-data"
+                        aria-label={`Replace ${file.title}`}
+                        aria-describedby={`file-retire-${file.id}`}
+                      >
+                        <input type="hidden" name="csrf" value={token} />
+                        <input type="hidden" name="id" value={file.id} />
+                        <input type="hidden" name="revision" value={file.revision} />
+                        <label for={`replacement-${file.id}`}>Replacement file (required)</label>
+                        <input
+                          type="file"
+                          id={`replacement-${file.id}`}
+                          name="file"
+                          aria-describedby={`replacement-hint-${file.id}`}
+                          required
+                        />
+                        <small id={`replacement-hint-${file.id}`}>
+                          Up to 1 MiB. The replacement starts private.
+                        </small>
+                        <label for={`title-${file.id}`}>Display title (optional)</label>
+                        <input
+                          type="text"
+                          id={`title-${file.id}`}
+                          name="title"
+                          maxlength="120"
+                          value={file.title}
+                        />
+                        <label for={`description-${file.id}`}>Description (optional)</label>
+                        <textarea id={`description-${file.id}`} name="description" maxlength="600">{
+                          file.description
+                        }</textarea>
+                        <button type="submit">Replace attachment</button>
+                      </form>
+                    )}
+                    <form
+                      method="post"
+                      action={target}
+                      aria-label={`Remove ${file.title}`}
+                      aria-describedby={`file-retire-${file.id}`}
+                    >
+                      <input type="hidden" name="csrf" value={token} />
+                      <input type="hidden" name="id" value={file.id} />
+                      <input type="hidden" name="revision" value={file.revision} />
+                      <button type="submit" name="remove" value="1">
+                        Remove attachment
+                      </button>
+                    </form>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>
+            {staff
+              ? "No files uploaded."
+              : uploads
+                ? "You haven’t sent any files here."
+                : "No files have been shared with you here."}
+          </p>
+        )}
+        {(cursor || page) && (
+          <nav aria-label="File pages">
+            {cursor && <a href={target}>First page</a>}
+            {page && <a href={page}>Next page</a>}
+          </nav>
+        )}
+      </section>
+    </main>
+  </body>
+</html>
+
+<style>
+  :global(body) {
+    margin: 0;
+    background: #f5f7f7;
+    color: #142321;
+    font:
+      1rem/1.5 system-ui,
+      sans-serif;
+  }
+  main {
+    max-width: 48rem;
+    margin-inline: auto;
+    padding: 1.5rem;
+  }
+  h1 {
+    margin-block: 1rem;
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    margin-block: 0 1rem;
+    font-size: 1.2rem;
+  }
+  section {
+    border: 1px solid #c8d3d1;
+    border-radius: 0.6rem;
+    padding: 1.25rem;
+    margin-block: 1rem;
+    background: white;
+  }
+  form {
+    display: grid;
+    max-width: 32rem;
+    gap: 0.35rem;
+  }
+  form label:not(:first-of-type) {
+    margin-block-start: 0.6rem;
+  }
+  input,
+  textarea,
+  button {
+    font: inherit;
+  }
+  input:not([type="hidden"]),
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem;
+    border: 1px solid #778885;
+    border-radius: 0.3rem;
+  }
+  button {
+    width: fit-content;
+    min-height: 3rem;
+    margin-block-start: 0.5rem;
+    padding: 0.4rem 0.9rem;
+    border-radius: 0.35rem;
+    border: 1px solid #185954;
+    color: white;
+    background: #185954;
+    cursor: pointer;
+  }
+  a {
+    color: #155a54;
+  }
+  li {
+    margin-block: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+  li p {
+    margin-block: 0.2rem;
+    white-space: pre-wrap;
+  }
+  nav a + a {
+    margin-inline-start: 1rem;
+  }
+  .visibility {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  details {
+    margin-block-start: 0.65rem;
+  }
+  summary {
+    cursor: pointer;
+  }
+  details form + form {
+    margin-block-start: 0.5rem;
+  }
+  .notice {
+    padding: 0.65rem 0.8rem;
+    border-radius: 0.35rem;
+    background: #e0edeb;
+  }
+</style>

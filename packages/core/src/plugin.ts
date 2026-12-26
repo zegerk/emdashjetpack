@@ -24,13 +24,19 @@ const plugin: SandboxedPlugin = {
     },
     "content:afterPublish": (event, ctx) => indexPublishedEntry(ctx, event),
     "content:afterUnpublish": async ({ collection, content }, ctx) => {
-      if (typeof content.id === "string") await removeRelatedEntry(ctx, collection, content.id);
+      if (typeof content.id === "string") {
+        await removeRelatedEntry(ctx, collection, content.id);
+      }
     },
     "content:afterDelete": async ({ collection, id }, ctx) =>
       removeRelatedEntry(ctx, collection, id),
     cron: async ({ name }, ctx) => {
-      if (name === RELATED_BACKFILL_TASK) await backfillRelatedPosts(ctx);
-      if (name === ANALYTICS_PRUNE_TASK) await pruneAnalytics(ctx);
+      if (name === RELATED_BACKFILL_TASK) {
+        await backfillRelatedPosts(ctx);
+      }
+      if (name === ANALYTICS_PRUNE_TASK) {
+        await pruneAnalytics(ctx);
+      }
     },
   },
   routes: {

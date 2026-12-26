@@ -26,7 +26,9 @@ async function indexPublishedEntry(
   policy: LinkMonitorNetworkPolicy,
 ): Promise<void> {
   const id = typeof event.content.id === "string" ? event.content.id : "";
-  if (!id) return;
+  if (!id) {
+    return;
+  }
 
   const fieldData =
     typeof event.content.data === "object" &&
@@ -48,7 +50,11 @@ async function syncEntryLinks(
   { urls, links }: Pick<ReturnType<typeof extractContentLinks>, "urls" | "links">,
 ): Promise<void> {
   const key = entryLinksKey(collection, id);
-  const previous = await ctx.kv.get<{ urls: string[]; links?: string[]; siteUrl?: string }>(key);
+  const previous = await ctx.kv.get<{
+    urls: Array<string>;
+    links?: Array<string>;
+    siteUrl?: string;
+  }>(key);
   const current = new Set(urls);
   for (const url of new Set([...(previous?.urls ?? []), ...urls])) {
     await updateLinkReference(ctx, policy, url, { collection, id }, current.has(url));
@@ -60,14 +66,16 @@ async function syncEntryLinks(
     links,
     previous?.siteUrl ?? ctx.site.url,
   );
-  if (urls.length)
+  if (urls.length) {
     await ctx.kv.set(key, {
       urls,
       links,
       siteUrl: ctx.site.url,
       scannedAt: new Date().toISOString(),
     });
-  else await ctx.kv.delete(key);
+  } else {
+    await ctx.kv.delete(key);
+  }
 }
 
 export function createLinkMonitorPlugin(networkPolicy: LinkMonitorNetworkPolicy): SandboxedPlugin {
@@ -79,7 +87,9 @@ export function createLinkMonitorPlugin(networkPolicy: LinkMonitorNetworkPolicy)
   return {
     hooks: {
       "plugin:activate": async (_event, ctx) => {
-        if (!ctx.cron) return;
+        if (!ctx.cron) {
+          return;
+        }
         await ctx.kv.delete(BACKFILL_DONE);
         await ctx.kv.set(INCOMING_LINK_GENERATION, crypto.randomUUID());
         await ctx.cron.schedule(CRON_TASK_NAME, { schedule: "0 * * * *" });
@@ -91,14 +101,17 @@ export function createLinkMonitorPlugin(networkPolicy: LinkMonitorNetworkPolicy)
       },
       "content:afterPublish": (event, ctx) => indexPublishedEntry(ctx, event, networkPolicy),
       "content:afterUnpublish": async ({ collection, content }, ctx) => {
-        if (typeof content.id === "string")
+        if (typeof content.id === "string") {
           await syncEntryLinks(ctx, networkPolicy, collection, content.id, { urls: [], links: [] });
+        }
       },
       "content:afterDelete": async ({ collection, id }, ctx) => {
         await syncEntryLinks(ctx, networkPolicy, collection, id, { urls: [], links: [] });
       },
       cron: async (event, ctx) => {
-        if (event.name !== BACKFILL_TASK && event.name !== CRON_TASK_NAME) return;
+        if (event.name !== BACKFILL_TASK && event.name !== CRON_TASK_NAME) {
+          return;
+        }
         const version = `${indexVersion}:${ctx.site.url ?? ""}:${await incomingLinkGeneration(ctx)}`;
         if ((await ctx.kv.get(BACKFILL_DONE)) !== version) {
           const backfillKey = `state:link-index-backfill:${version}`;
@@ -118,7 +131,9 @@ export function createLinkMonitorPlugin(networkPolicy: LinkMonitorNetworkPolicy)
             await ctx.cron?.schedule(BACKFILL_TASK, { schedule: "*/5 * * * *" });
           }
         }
-        if (event.name === BACKFILL_TASK) return;
+        if (event.name === BACKFILL_TASK) {
+          return;
+        }
         const clock = Date.parse(event.scheduledAt);
         const processed = await drainDueChecks(
           ctx,
@@ -146,9 +161,9 @@ export function createLinkMonitorPlugin(networkPolicy: LinkMonitorNetworkPolicy)
             !id ||
             (await ctx.content?.get(collection, id))?.status !== "published"
           ) {
-            return { urls: [] as string[] };
+            return { urls: [] as Array<string> };
           }
-          const row = await ctx.kv.get<{ urls: string[] }>(entryLinksKey(collection, id));
+          const row = await ctx.kv.get<{ urls: Array<string> }>(entryLinksKey(collection, id));
           return { urls: row?.urls ?? [] };
         },
       }),
@@ -165,11 +180,11 @@ export function createLinkMonitorPlugin(networkPolicy: LinkMonitorNetworkPolicy)
             !id ||
             (await ctx.content?.get(collection, id))?.status !== "published"
           ) {
-            return { links: [] as LinkCheckResult[] };
+            return { links: [] as Array<LinkCheckResult> };
           }
-          const row = await ctx.kv.get<{ urls: string[] }>(entryLinksKey(collection, id));
+          const row = await ctx.kv.get<{ urls: Array<string> }>(entryLinksKey(collection, id));
           const urls = row?.urls ?? [];
-          const links: LinkCheckResult[] = [];
+          const links: Array<LinkCheckResult> = [];
           for (const url of urls) {
             const indexed = await getIndexedLink(ctx, url);
             const cached =

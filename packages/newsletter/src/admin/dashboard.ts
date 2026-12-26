@@ -1,7 +1,12 @@
-import { blocks, elements, type BlockInteraction } from "@emdash-cms/blocks/server";
+import { blocks, elements } from "@emdash-cms/blocks/server";
 import type { NewsletterConfig } from "../../../shared/src/schemas.ts";
-import { NewsletterConfigSchema, NewsletterSignupPageSchema } from "../../../shared/src/schemas.ts";
-import { pluginRoute, type PluginContext } from "emdash/plugin";
+import {
+  AdminFormSubmissionSchema,
+  NewsletterConfigSchema,
+  NewsletterSignupPageSchema,
+} from "../../../shared/src/schemas.ts";
+import { pluginRoute } from "emdash/plugin";
+import type { PluginContext } from "emdash/plugin";
 
 import { loadNewsletterConfig, saveNewsletterConfig } from "../modules/config.js";
 import { recentDigestJobs } from "../modules/digest.js";
@@ -71,9 +76,9 @@ export const adminRoute = pluginRoute({
   methods: ["POST"],
   request: { body: "json" },
   handler: async (routeCtx, ctx) => {
-    const input = routeCtx.input as BlockInteraction;
+    const input = AdminFormSubmissionSchema.safeParse(routeCtx.input).data;
 
-    if (input.type === "form_submit" && input.action_id === "save-signup-page") {
+    if (input?.action_id === "save-signup-page") {
       const current = await loadNewsletterConfig(ctx);
       const path = NewsletterSignupPageSchema.safeParse(input.values["signup-page"]);
       if (!path.success) {
@@ -93,7 +98,7 @@ export const adminRoute = pluginRoute({
       };
     }
 
-    if (input.type === "form_submit" && input.action_id === "save-newsletter") {
+    if (input?.action_id === "save-newsletter") {
       const current = await loadNewsletterConfig(ctx);
       const enabledKey = "digest:enabled";
       const enabled =

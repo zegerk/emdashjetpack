@@ -8,7 +8,9 @@ export async function checkMemberAccess(
   siteOrigin: string,
   sessionToken?: string | null,
 ): Promise<boolean> {
-  if (!sessionToken) return false;
+  if (!sessionToken) {
+    return false;
+  }
   const url = new URL(
     `${jetpackPluginBasePath(JETPACK_MEMBERSHIPS_PLUGIN_ID)}/session-check`,
     siteOrigin,
@@ -20,9 +22,21 @@ export async function checkMemberAccess(
       signal: AbortSignal.timeout(10_000),
       headers: { Accept: "application/json" },
     });
-    if (!response.ok) return false;
-    const body = (await response.json()) as { success?: boolean; data?: { active?: boolean } };
-    return Boolean(body.success && body.data?.active);
+    if (!response.ok) {
+      return false;
+    }
+    const body: unknown = await response.json();
+    if (
+      !body ||
+      typeof body !== "object" ||
+      !("success" in body) ||
+      body.success !== true ||
+      !("data" in body)
+    ) {
+      return false;
+    }
+    const data = body.data;
+    return Boolean(data && typeof data === "object" && "active" in data && data.active === true);
   } catch {
     return false;
   }
