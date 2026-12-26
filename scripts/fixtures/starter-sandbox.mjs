@@ -20,14 +20,13 @@ async function fixtureResponse(url, response) {
   };
 }
 
-async function receiveSocial(url, init) {
-  const request = new Request(url, init);
-  const payload = await request.json();
+function receiveSocial(init) {
+  const payload = JSON.parse(new TextDecoder().decode(init.body));
   const link = new URL(payload.url);
   const accepted =
     payload.destination === "news" &&
     payload.title === "npm social delivery" &&
-    request.headers.get("Idempotency-Key") === payload.id &&
+    new Headers(init.headers).get("Idempotency-Key") === payload.id &&
     link.pathname === "/posts/npm-social-delivery" &&
     link.searchParams.get("utm_content") === "news";
   return new Response(null, { status: accepted ? 204 : 422 });
@@ -55,7 +54,7 @@ export class PluginBridge extends CloudflarePluginBridge {
       url.href === socialDestination &&
       init?.method === "POST"
     ) {
-      return fixtureResponse(input, await receiveSocial(input, init));
+      return fixtureResponse(input, receiveSocial(init));
     }
     return super.httpFetch(input, init);
   }
