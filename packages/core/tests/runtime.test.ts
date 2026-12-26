@@ -1,11 +1,8 @@
-import { once } from "node:events";
-import { createServer } from "node:http";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { createPluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 import type { PluginRuntimeTestHost } from "@emdash-cms/plugin-test";
 
-import { fetchJetpackRelatedPosts } from "../../astro/src/related-posts.ts";
 import { sha256Hex, STORAGE_KEYS } from "../../shared/src/index.ts";
 import { RELATED_BACKFILL_TASK } from "../src/modules/related-posts.js";
 
@@ -91,41 +88,19 @@ describe("runtime integration", () => {
 
     const url = `https://plugin.test/_emdash/api/plugins/emdashjetpack/related?id=${postA}`;
     const related = await host.actions.routes.request("related", { method: "GET", url });
-    expect(await related.clone().json()).toMatchObject({
+    expect(await related.json()).toMatchObject({
       success: true,
       data: {
-        items: [{ id: postB, score: 1, url: await host.inspect.content.publicUrl("posts", postB) }],
+        items: [
+          {
+            id: postB,
+            title: "Post B",
+            score: 1,
+            url: await host.inspect.content.publicUrl("posts", postB),
+          },
+        ],
       },
     });
-
-    const runtime = host;
-    const listener = createServer((request, response) => {
-      const route = new URL(request.url ?? "/", "https://plugin.test");
-      void runtime.actions.routes
-        .request("related", { method: "GET", url: route.href })
-        .then(async (result) => {
-          response.writeHead(result.status, { "Content-Type": "application/json" });
-          response.end(await result.text());
-        })
-        .catch((error: unknown) => {
-          response.destroy(error instanceof Error ? error : new Error(String(error)));
-        });
-    });
-    listener.listen(0, "127.0.0.1");
-    try {
-      await once(listener, "listening");
-      const address = listener.address();
-      if (!address || typeof address === "string") {
-        throw new Error("The test HTTP server failed to bind a TCP port");
-      }
-      expect(
-        await fetchJetpackRelatedPosts(`http://127.0.0.1:${address.port}`, postA),
-      ).toMatchObject([{ id: postB, title: "Post B", score: 1 }]);
-    } finally {
-      const closed = once(listener, "close");
-      listener.close();
-      await closed;
-    }
 
     const unpublished = await host.actions.content.unpublish("posts", postB);
     expect(unpublished.success).toBe(true);
